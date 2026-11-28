@@ -23,7 +23,7 @@ Exit codes: `0` passed, `1` a scenario failed, `2` configuration or infrastructu
 | `--headed` | Show the browser. |
 | `--strict` | Fail checks that passed with low confidence. |
 | `--judged` | Let Jev judge subjective checks. |
-| `--judge-all` | Experimental: let Jev judge any check code cannot decide, with evidence code verifies ([details](https://andletenkov.github.io/decisium/questions.html)). |
+| `--judge-all` | Experimental: let Jev judge any check code cannot decide, with evidence code verifies ([details](https://andletenkov.github.io/decisium/how-it-works.html#letting-jev-judge)). |
 | `--format <name[:path]>` | Any cucumber formatter, e.g. `junit:junit.xml`. Repeatable. |
 | `--import <file>` | Your step definitions or hooks. Repeatable. |
 | `-p <profile>` | A cucumber profile. |
