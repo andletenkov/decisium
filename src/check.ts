@@ -228,7 +228,7 @@ function inAreas(
           reason: `Jev chose an area that is no longer on the page (${ref})`,
           reads: ["area"],
         };
-      readings.push(inScope(el));
+      readings.push(inScope(el.role === "columnheader" ? columnArea(el, obs) : el));
     }
   }
   // Reversed: when the areas agree, the reason names the last one, as reports always have.
@@ -290,8 +290,13 @@ function evaluate(
       outcome: "UNVERIFIABLE",
       reason: 'a value check needs exactly one quoted expected value (e.g. the status should be "Draft")',
     };
-  log(`  Subject: ${fmt(a.subject)}`);
-  return bySubject(a, obs, "element", (ref) => meets(valueOf(ref, obs, values[0], expected, log), expected));
+  const { subject, columns } = byColumn(a.subject, obs);
+  log(`  Subject: ${fmt(subject)}`);
+  return bySubject({ ...a, subject }, obs, "element", (ref) => {
+    const header = columns.get(ref);
+    const truth = header ? columnOf(header, obs, values[0], expected) : valueOf(ref, obs, values[0], expected, log);
+    return meets(truth, expected);
+  });
 }
 
 /**
@@ -340,6 +345,16 @@ const tableOf = (row: Element) => {
   for (let p = row.parent; p; p = p.parent) if (TABLES.has(p.role)) return p;
 };
 const isHeader = (row: Element) => !!row.cells?.length && row.cells.every((c) => c.role === "columnheader");
+/** The header row of `row`'s table: the lowest one, as column groups sit above their columns (AG Grid). */
+const headerOf = (row: Element, obs: Observation) =>
+  obs.areas.findLast((h) => h.role === "row" && isHeader(h) && tableOf(h) === tableOf(row));
+/** The column header over a cell (or the header itself). */
+function columnHeader(el: Element, obs: Observation): Element | undefined {
+  const row = el.parent;
+  const i = row?.cells?.indexOf(el) ?? -1;
+  return row && i >= 0 ? (isHeader(row) ? row : headerOf(row, obs))?.cells?.[i] : undefined;
+}
+
 /** Column of `name` among the header's: same text, else the header containing it (a sort arrow, "Quantity ▲"). */
 const column = (header: string[], name: string) => {
   const i = header.findIndex((h) => norm(h) === norm(name));
@@ -366,11 +381,7 @@ function rowsIn(area: Element | undefined, obs: Observation, table: string[][], 
   const unproven = (reason: string): Reading =>
     loading ? { outcome: "PENDING", reason: `${reason}, but ${loading}` } : { outcome: "ASSERTION_FAILED", reason };
   const rows = obs.areas.filter((r) => r.role === "row" && r.cells?.length && (!area || within(r, area)));
-  const header = (row: Element) =>
-    rows
-      .concat(obs.areas)
-      .find((h) => h.role === "row" && isHeader(h) && tableOf(h) === tableOf(row))
-      ?.cells?.map(cellText) ?? [];
+  const header = (row: Element) => headerOf(row, obs)?.cells?.map(cellText) ?? [];
   const data = rows.filter((r) => !isHeader(r));
   if (!data.length) return unproven(`${at} shows no table rows`);
   const noColumn = names.find((n) => !data.some((r) => column(header(r), n) >= 0));
@@ -471,6 +482,68 @@ function valueOf(ref: string, obs: Observation, value: string, expected: boolean
     if (containsValue(host.text, value)) return shows(true, host.text.trim());
   }
   return shows(false, actual);
+}
+
+/** The data cells under a column header. */
+function columnCells(header: Element, obs: Observation): Element[] {
+  const i = header.parent?.cells?.indexOf(header) ?? -1;
+  const table = header.parent && tableOf(header.parent);
+  return obs.areas
+    .filter((r) => r.role === "row" && !isHeader(r) && tableOf(r) === table && r.cells?.[i])
+    .map((r) => r.cells![i]);
+}
+
+/** A column header as an area is its column (issue #137): what its cells show, not the header's own name. */
+const columnArea = (header: Element, obs: Observation): Element => ({
+  ...header,
+  text: columnCells(header, obs).map(cellText).join("\n"),
+});
+
+/**
+ * A column header and cells under it, all plausible subjects of one value check, are one answer: the column (issue
+ * #137, "every row should show "English" in the Language column": a cell 47%, its header 45%). They sum into the
+ * header's ref and are read over the column, so they cannot be rivals on a pass or a failure. A header or a cell
+ * plausible alone keeps its own text: a check can be about a header ("Quantity ▲") or one cell.
+ */
+function byColumn(p: Pick, obs: Observation): { subject: Pick; columns: Map<string, Element> } {
+  const columns = new Map<string, Element>();
+  const subjects = plausible(p);
+  const of = new Map(
+    subjects.flatMap((ref) => {
+      const el = obs.readable.find((e) => e.ref === ref);
+      const header = el && columnHeader(el, obs);
+      return header ? [[ref, header] as const] : [];
+    }),
+  );
+  for (const header of new Set(of.values()))
+    if (subjects.includes(header.ref) && [...of].some(([ref, h]) => h === header && ref !== header.ref))
+      columns.set(header.ref, header);
+  if (!columns.size) return { subject: p, columns };
+  const probabilities: Record<string, number> = {};
+  for (const [k, v] of Object.entries(p.probabilities)) {
+    const h = of.get(k);
+    const into = h && columns.has(h.ref) ? h.ref : k;
+    probabilities[into] = (probabilities[into] ?? 0) + v;
+  }
+  const choice = Object.entries(probabilities).sort((x, y) => y[1] - x[1])[0][0];
+  return { subject: { ...p, choice, probabilities }, columns };
+}
+
+/**
+ * Does the column show the value: every data cell under `header` (rows x header, as rowsIn reads a table)? Not shown
+ * is disproved by any one cell, as in contains(); a pass while the table loads is not final.
+ */
+function columnOf(header: Element, obs: Observation, value: string, expected: boolean): Truth {
+  const table = header.parent && tableOf(header.parent);
+  const texts = columnCells(header, obs).map(cellText);
+  const column = `the ${cellText(header)} column`;
+  const loading = incomplete(table, obs);
+  const odd = texts.find((t) => containsValue(t, value) !== expected); // "" is a blank cell, not "none"
+  if (odd === undefined && loading) return { unknown: "PENDING", reason: `${column} matches, but ${loading}` };
+  return {
+    holds: (odd === undefined) === expected,
+    fails: `expected ${expected ? "" : "anything but "}"${value}", but ${column} shows "${odd ?? texts[0]}"`,
+  };
 }
 
 export type Verdict = Reading & { details: string[] };

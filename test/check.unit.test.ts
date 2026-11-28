@@ -844,3 +844,42 @@ test("Check: a subject that only wraps the one read (a button around its text) i
   );
   assert.notDeepEqual(verdict(split, more, { values: ["mock-model"] }).marginal, []);
 });
+
+test("Check: a cell and its column header are one answer, read over the column (issue #137)", () => {
+  const grid = (...langs: string[]) =>
+    parseSnapshot(`- grid [ref=g1]:
+  - row [ref=rg]:
+    - columnheader [ref=hg]: Participant
+  - row [ref=r0]:
+    - columnheader [ref=h1]: Name
+    - columnheader [ref=h2]:
+      - button [ref=b2]: Language ▲
+${langs.map((l, i) => `  - row [ref=r${i + 1}]:\n    - gridcell [ref=n${i}]: P${i}\n    - gridcell [ref=l${i}]: ${l}`).join("\n")}`);
+  const split = pick({ l0: 0.47, h2: 0.45, g1: 0.08 });
+  const english = { values: ["English"] };
+  const read = (a: Partial<Assessment>, ...l: string[]) => verdict(assessment(a), grid(...l), english);
+  assert.equal(read({ subject: split }, "English", "English").outcome, "PASSED");
+  // A failing column is a failure, not a split between rivals.
+  const mixed = read({ subject: split }, "English", "French");
+  assert.deepEqual(
+    [mixed.outcome, mixed.reason],
+    ["ASSERTION_FAILED", `expected "English", but the Language ▲ column shows "French"`],
+  );
+  // A blank cell does not show the value.
+  assert.equal(read({ subject: split }, "English", "").outcome, "ASSERTION_FAILED");
+  // "should not show": disproved by any one cell.
+  assert.equal(read({ ...not, subject: split }, "French", "English").outcome, "ASSERTION_FAILED");
+  assert.equal(read({ ...not, subject: split }, "French", "German").outcome, "PASSED");
+  // A matching column while the grid loads is not final.
+  const busy = parseSnapshot(grid("English").text.replace("- grid [ref=g1]:", "- grid [busy] [ref=g1]:"));
+  assert.equal(verdict(assessment({ subject: split }), busy, english).outcome, "PENDING");
+  // A header named as the area is its column too: a presence check reads its cells (AG Grid, live).
+  const presence = (...l: string[]) =>
+    read({ kind: pick({ presence: 1 }), area: pick({ g1: 0.6, h2: 0.4 }) }, ...l).outcome;
+  assert.equal(presence("English", "French"), "PASSED");
+  assert.equal(presence("French", "German"), "ASSERTION_FAILED");
+  // A header or a cell named alone keeps its own text: a check can be about the header or one cell.
+  assert.equal(verdict(assessment({ subject: pick({ h2: 1 }) }), grid("English"), { values: ["▲"] }).outcome, "PASSED");
+  assert.equal(read({ subject: pick({ l1: 1 }) }, "English", "French").outcome, "ASSERTION_FAILED");
+  assert.equal(read({ subject: pick({ l0: 1 }) }, "English", "French").outcome, "PASSED");
+});
