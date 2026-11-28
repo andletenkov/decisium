@@ -444,13 +444,18 @@ export class ModelDecider implements Decider {
 
   async assess(step: string, obs: Observation, judged: boolean): Promise<Assessment> {
     const state = { check: step, ui: await this.#ui(obs, "check", step) };
-    const subjectQ = "Which element in `ui` is the one `check` is about, regardless of whether the check passes?";
+    // Judged (ADR 0001): the subject question becomes the evidence question over the same candidates, so this request is
+    // the size of a normal one; the runner sends it as a second request, only for a check code cannot decide.
+    const all = judged;
+    const subjectQ = all
+      ? "Which element in `ui` shows the text, value or state that decides whether `check` holds, regardless of whether it does?"
+      : "Which element in `ui` is the one `check` is about, regardless of whether the check passes?";
     const areaQ =
       "Where does `check` say to look? Pick the element in `ui` that is that area (a list, table, section, dialog...), regardless of whether the check passes.";
     const [subjects, areas] = await Promise.all([
       narrow(
         refs(obs.readable),
-        { none: "No element in `ui` is the one `check` is about." },
+        { none: all ? "No element in `ui` shows it." : "No element in `ui` is the one `check` is about." },
         this.#choose(state, subjectQ),
       ),
       narrow(
@@ -475,7 +480,7 @@ export class ModelDecider implements Decider {
         subject: choice(subjectQ, subjects),
         state: choice("Which control state does `check` require?", STATES),
         area: choice(areaQ, areas),
-        // A verdict on the whole check: asked only for an opted-in --judged check (issue #81), never to decide another.
+        // A verdict on the whole check: asked only with --judged, for a check code cannot decide; code verifies it.
         ...(judged ? { satisfied: noul("Does `ui` satisfy `check`?") } : {}),
       },
     });
@@ -488,6 +493,7 @@ export class ModelDecider implements Decider {
       scoped: a.scoped,
       state: a.state,
       judged: judged ? a.satisfied?.noul : undefined,
+      ...(all ? { evidence: a.subject } : {}),
     };
   }
 }

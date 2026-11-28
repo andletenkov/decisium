@@ -37,7 +37,7 @@ export type StepOutcome =
   | "ASSERTION_FAILED"
   | "UNVERIFIABLE" // Assertion steps (AMBIGUOUS too)
   | "JUDGED_PASSED"
-  | "JUDGED_FAILED" // opt-in fuzzy Assertion steps
+  | "JUDGED_FAILED" // --judged: a check code cannot decide, judged by Jev with evidence code verifies
   | "UI_CHANGED"
   | "PAGE_TOO_LARGE" // either kind: a replay-only Resolution broke, the page is over Jev's request limit
   | "APP_ERROR" // Action steps blocked while the page's requests failed: a server error (5xx),
@@ -167,7 +167,8 @@ function likeliest(t: TurnAnswer, target: Element | typeof PAGE, obs: Observatio
 
 /**
  * Jev resolves what the check means and which element or area it is about; code decides pass/fail (check.ts).
- * `judged` opts in to fuzzy checks, which Jev answers directly and are reported as JUDGED_*, never PASSED.
+ * `judged` (--judged): a check code cannot decide (a subjective one, a phrasing code has no rule for) is judged by Jev,
+ * with the evidence it names verified by code, and reported as JUDGED_*, never PASSED (ADR 0001).
  * `earlier`: quoted values from this scenario's earlier Steps (value -> Step), for checks that quote none.
  * `arg`: a doc string is one more quoted value; a one-column table is a list of values that must all be shown, a wider
  * one is matched row by row to the page table under its column headers.
@@ -208,7 +209,7 @@ export async function runAssertion(
   // At the deadline, or once the page has nothing left that could change it: a known contradiction is
   // ASSERTION_FAILED, evidence still missing UNVERIFIABLE, conflicting meanings AMBIGUOUS. Jev is asked again only
   // after a change.
-  let assessed: { text: string; a: Assessment } | undefined;
+  let assessed: { text: string; a: Assessment; all?: Assessment } | undefined;
   // Looking again at an unchanged page (a request in flight) logs nothing new.
   let logged = { details: "", waiting: "" };
   let obs = await rt.observe();
@@ -224,7 +225,7 @@ export async function runAssertion(
       for (const line of verdict.details) log(line);
       logged = { details, waiting: "" };
     }
-    if (final || left <= 0) return end(outcome, verdict.reason, verdict.marginal);
+    if (final || left <= 0) return last(verdict);
     const waiting =
       verdict.outcome === "PENDING"
         ? `  (not known yet: ${verdict.reason}; waiting for the UI to change)`
@@ -232,15 +233,46 @@ export async function runAssertion(
     if (waiting !== logged.waiting) log(waiting);
     logged.waiting = waiting;
     // A request still in flight may change the page after it has gone quiet: look again until it ends.
-    if (!(await rt.waitForChange(obs.text, left)) && !obs.loading) return end(outcome, verdict.reason);
+    if (!(await rt.waitForChange(obs.text, left)) && !obs.loading) return last(verdict, false);
     obs = await rt.observe();
   }
 
-  async function check(obs: Observation): Promise<Verdict> {
+  /**
+   * The Step's outcome. Evidence still missing at the end (PENDING): --judged lets Jev judge it now, through
+   * settled() like every look. That request is the one asked after `checkTimeout` (which bounds waiting for the page);
+   * it is bounded by `decisionTimeout` like any request.
+   */
+  async function last(v: Verdict, marginal = true) {
+    if (judged && v.outcome === "PENDING") {
+      let j: Verdict;
+      [obs, j] = await settled(rt, obs, (o) => check(o, true));
+      for (const line of j.details.slice(v.details.length)) log(line);
+      v = j;
+    }
+    const outcome = v.outcome === "PENDING" ? "UNVERIFIABLE" : v.outcome;
+    const reason =
+      outcome === "UNVERIFIABLE" && !v.reason?.endsWith(recallNote) ? `${v.reason ?? ""}${recallNote}` : v.reason;
+    return end(outcome, reason, marginal ? v.marginal : undefined);
+  }
+
+  /** `ended`: no more page changes to wait for, so evidence still missing (PENDING) is judged too. */
+  async function check(obs: Observation, ended = false): Promise<Verdict> {
     // The same page as last time (a request ended, the page did not change): the same answer, Jev is not asked again.
-    if (assessed?.text !== obs.text) assessed = { text: obs.text, a: await decider.assess(said, obs, judged) };
-    const v = checkVerdict(assessed.a, obs, { values, table, list, exact, recall });
+    // --judged: code first; Jev judges, with evidence code verifies, only what code cannot decide (ADR 0001).
+    if (assessed?.text !== obs.text) assessed = { text: obs.text, a: await decider.assess(said, obs, false) };
+    const expectation = { values, table, list, exact, recall };
+    let v = checkVerdict(assessed.a, obs, expectation);
     decider.read?.(v.reads ?? []);
+    // A table check is matched row by row by code only: it is never judged.
+    const undecided = ["AMBIGUOUS", "UNVERIFIABLE"].includes(v.outcome) || (ended && v.outcome === "PENDING");
+    if (judged && !table && undecided) {
+      assessed.all ??= await decider.assess(said, obs, true);
+      const j = checkVerdict(assessed.all, obs, expectation);
+      v = {
+        ...j,
+        details: [...v.details, `  Code cannot decide (${v.outcome}: ${v.reason}); Jev judges it`, ...j.details],
+      };
+    }
     return v;
   }
 }

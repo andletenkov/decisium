@@ -179,12 +179,14 @@ export const STATES = {
 export interface Assessment {
   kind: Pick;
   negated: Pick; // NEGATED: a text or value check says it should not be shown
-  subject: Pick; // element ref the check is about, or "none"
+  subject: Pick; // element ref the check is about, or "none"; with `evidence`, a copy of it (never read)
   area: Pick; // presence: element ref of the area the check names, AREA_PAGE, or AREA_MISSING
   /** Whether the check's words name an area (SCOPED); absent in a check recorded before the question (issue #92). */
   scoped?: Pick;
   state: Pick; // the control state the check names, used by `state` checks
   judged?: number; // P(step holds), asked only with --judged
+  /** With `assess(..., true)` (ADR 0001): the elements that decide the check, asked instead of `subject`. */
+  evidence?: Pick;
 }
 
 export const AREA_PAGE = "page";
@@ -278,6 +280,7 @@ export interface Decider {
    */
   failure?(step: string, obs: Observation, failed: string[]): Promise<Pick>;
   /** Assertion steps, one request: what kind of check, negated or not, and which element or area. Code decides pass/fail. */
+  /** `judged` (--judged, only for a check code cannot decide): also Jev's verdict, and the evidence question. */
   assess(step: string, obs: Observation, judged: boolean): Promise<Assessment>;
   /** A recorded recall must be validated even if scenario memory is now empty. */
   hasRecordedRecall?: boolean;

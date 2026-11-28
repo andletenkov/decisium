@@ -509,7 +509,7 @@ const assessing = (
       subject: sure(status),
       area: sure("page"),
       state: sure("disabled"),
-      judged: wantJudged ? judged : undefined,
+      ...(wantJudged ? { judged, evidence: sure(status) } : {}),
       ...pick(obs),
     };
   },

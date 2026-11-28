@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
 import { Cassette, UiChanged } from "../src/cassette.ts";
-import type { Assessment, Decider, Pick } from "../src/decision.ts";
+import { type Assessment, type Decider, type Pick, Unsettled } from "../src/decision.ts";
 import { executeStep } from "../src/execute.ts";
 import { parseSnapshot, type Observation } from "../src/observation.ts";
 import { runAssertion, type Runtime } from "../src/runner.ts";
@@ -63,7 +63,7 @@ function model(before = "missing", always = false) {
     assessed: 0,
     async assess(_step, obs, judged): Promise<Assessment> {
       d.assessed++;
-      asked.judged ||= judged;
+      asked.judged ||= !!judged;
       const table = obs.areas.find((e) => e.role === "table");
       return {
         kind: sure("presence"),
@@ -435,4 +435,57 @@ test("Jev: a check's request asks for its meaning and references, a verdict only
     if (key === undefined) delete process.env.TYPESAFE_API_KEY;
     else process.env.TYPESAFE_API_KEY = key;
   }
+});
+
+test("runAssertion --judged: code decides first; Jev judges, with verified evidence, only what code cannot", async () => {
+  const page = list("Autumn Sale");
+  const asked: unknown[] = [];
+  const d = model();
+  d.assess = async (_step, _obs, judged): Promise<Assessment> => {
+    asked.push(judged);
+    // Code reads "every row" as a fuzzy check (UNVERIFIABLE); judged, Jev names the cell that shows the value.
+    return judged
+      ? { ...(await model().assess("", page, false)), negated: sure("no"), judged: 0.95, evidence: sure("c0") }
+      : { kind: sure("fuzzy"), negated: sure("no"), subject: sure("none"), area: sure("e4"), state: sure("disabled") };
+  };
+  const all = (step: string) => runAssertion(step, screens(page), d, () => {}, true);
+  assert.equal((await all(`every row should show "Autumn Sale"`)).outcome, "JUDGED_PASSED");
+  assert.deepEqual(asked, [false, true]);
+  // Jev's yes, but its evidence lacks the value: not a pass.
+  assert.equal((await all(`every row should show "Spring Sale"`)).outcome, "AMBIGUOUS");
+  // A check code decides never asks the judged question.
+  const m = model();
+  assert.equal((await runAssertion(ABSENT, screens(page), m, () => {}, true)).outcome, "PASSED");
+  assert.equal(m.asked.judged, false);
+  assert.equal(m.assessed, 1);
+});
+
+test("runAssertion --judged: evidence still missing once the page is idle is judged, settled like every look", async () => {
+  const asked: unknown[] = [];
+  let unsettled = true;
+  const d = model();
+  const assess = d.assess;
+  // The area stays missing (PENDING); Jev judges only at the end. Its first answer needs a settled page (replay).
+  d.assess = async (step, obs, judged) => {
+    if (judged && unsettled) {
+      unsettled = false;
+      throw new Unsettled();
+    }
+    asked.push(judged);
+    const a = await assess(step, obs, false);
+    return judged ? { ...a, judged: 0.95, evidence: sure("e3") } : a;
+  };
+  let settles = 0;
+  const rt = { ...screens(loading, loading), settle: async () => void settles++ };
+  assert.equal((await runAssertion(ABSENT, rt, d, () => {}, true)).outcome, "JUDGED_PASSED");
+  assert.equal(settles, 1);
+  assert.deepEqual(asked, [false, true]);
+});
+
+test("runAssertion --judged: a table check is matched by code only, never judged", async () => {
+  const m = model();
+  const table = { table: [["Name"], ["Spring Sale"]] };
+  const r = await runAssertion("the list should show", screens(loading), m, () => {}, true, {}, table);
+  assert.equal(m.asked.judged, false);
+  assert.notEqual(r.outcome, "JUDGED_PASSED");
 });

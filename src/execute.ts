@@ -93,7 +93,7 @@ export async function executeStep(text: string, ctx: StepContext): Promise<StepR
       if (intent && Object.keys(intent).length) log(`  Intent: ${JSON.stringify(intent)}`);
       if (intent?.value && kind !== "assertion") unquoted.push([intent.value, row]);
       return kind === "assertion"
-        ? await runAssertion(text, rt, decider, log, !!ctx.judged, { ...earlier }, arg, intent, deadline)
+        ? await runAssertion(text, rt, decider, log, ctx.judged ?? false, { ...earlier }, arg, intent, deadline)
         : await runStep(row, rt, decider, log, kind === "attempt", docString, intent, ctx.scenario);
     } catch (err) {
       if (/max_tokens_exceeded/.test(String((err as Error)?.message))) {

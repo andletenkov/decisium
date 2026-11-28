@@ -50,7 +50,12 @@ the page text, a rerun command, ready for a coding agent), a screenshot, a Playw
 <tr>
 <td><code>UNVERIFIABLE</code></td>
 <td>The check quotes nothing to compare, or its evidence never arrived: the area it names is not on the screen, or was still loading.</td>
-<td>Quote the expected value; name an area that is on the screen; check what the loaded page shows first.</td>
+<td>Quote the expected value; name an area that is on the screen; check what the loaded page shows first. Or let Jev judge it: <a href="how-it-works.html#letting-jev-judge"><code>--judged</code></a>.</td>
+</tr>
+<tr>
+<td><code>JUDGED_FAILED</code></td>
+<td>With <code>--judged</code>: code could not decide the check, and Jev judged it does not hold. The reason names the elements that show it.</td>
+<td>Read the reason: fix the app, or rephrase the check so code can compare it.</td>
 </tr>
 <tr>
 <td><code>ELEMENT_NOT_FOUND</code></td>

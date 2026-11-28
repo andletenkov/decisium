@@ -70,6 +70,8 @@ locally and commit it, so the next run replays for free. Without a key, CI fails
 commit the cassette:</p>
 <pre><code class="language-sh">decisium run features/campaign.feature --record new
 </code></pre>
+<p>With <code>--judged</code>, a check code cannot decide asks Jev on every run: its verdict is never stored in the cassette. CI
+then needs a key for those checks, and they cost a model call each run.</p>
 <p>Optional, to collapse cassette diffs on GitHub: add <code>*.cassette.json linguist-generated=true</code> to <code>.gitattributes</code>.</p>
 <h2 id="pin-an-ambiguous-target">Pin an ambiguous target</h2>
 <p>When an action fails as <code>AMBIGUOUS</code>, the report lists the candidates, each with a ready pin command. Check the

@@ -111,7 +111,12 @@ test("Check: negation is one answer applied after comparing a text or value; a s
     ["AMBIGUOUS", "Jev is unsure whether the check says it should or should not be so: yes 60%, no 40%"],
   );
   // A subjective check is judged whole: its negation answer is not asked of code.
-  const judged = assessment({ kind: pick({ fuzzy: 1 }), negated: pick({ yes: 0.5, no: 0.5 }), judged: 0.9 });
+  const judged = assessment({
+    kind: pick({ fuzzy: 1 }),
+    negated: pick({ yes: 0.5, no: 0.5 }),
+    judged: 0.9,
+    evidence: pick({ none: 1 }),
+  });
   assert.equal(verdict(judged, draft, { values: [] }).outcome, "JUDGED_PASSED");
 });
 
@@ -373,7 +378,11 @@ test("Check: judged outcomes, state and recall margins, and diagnostics need no 
     [0.05, "JUDGED_FAILED"],
     [0.5, "AMBIGUOUS"],
   ] as const) {
-    assert.equal(verdict(assessment({ kind: pick({ fuzzy: 1 }), judged }), obs, { values: [] }).outcome, outcome);
+    const evidence = judged === undefined ? {} : { evidence: pick({ e1: 1 }) }; // a judged answer carries evidence
+    assert.equal(
+      verdict(assessment({ kind: pick({ fuzzy: 1 }), judged, ...evidence }), obs, { values: [] }).outcome,
+      outcome,
+    );
   }
   const a = assessment({ kind: pick({ state: 1 }), state: pick({ disabled: 0.84, enabled: 0.16 }) });
   const expectation = { values: [], recall: pick({ Draft: 0.84, none: 0.16 }) };
@@ -440,19 +449,23 @@ test("Check: a check whose words name no area reads the whole page, however Jev'
 });
 
 test("Check reasons: fuzzy, presence and absence", () => {
-  const fuzzy = (judged?: number) => run("", { kind: pick({ fuzzy: 1 }), judged });
+  const fuzzy = (judged?: number) =>
+    run("", { kind: pick({ fuzzy: 1 }), judged, ...(judged === undefined ? {} : { evidence: pick({ none: 1 }) }) });
   assert.deepEqual(reading(fuzzy()), {
     outcome: "UNVERIFIABLE",
     reason: "this is a subjective check that code cannot compare; rerun with --judged to let Jev judge it",
   });
-  assert.deepEqual(reading(fuzzy(0.8)), { outcome: "JUDGED_PASSED", reason: "p=0.80" });
-  assert.deepEqual(reading(fuzzy(0.2)), { outcome: "JUDGED_FAILED", reason: "p=0.20" }); // 1 - 0.8 is 0.19999… in floats
+  assert.deepEqual(reading(fuzzy(0.8)), { outcome: "JUDGED_PASSED", reason: "p=0.80, a subjective check" });
+  assert.deepEqual(reading(fuzzy(0.2)), { outcome: "JUDGED_FAILED", reason: "p=0.20, a subjective check" }); // 1 - 0.8 is 0.19999… in floats
   assert.deepEqual(reading(fuzzy(0.79)), {
     outcome: "AMBIGUOUS",
     reason: "Jev is unsure whether the page satisfies the check (79% yes)",
   });
   assert.equal(fuzzy(0.21).outcome, "AMBIGUOUS");
-  assert.deepEqual(fuzzy(0.9).details, ["  Kind: fuzzy=1.00  Negated: no=1.00", "  Judged: p=0.90"]);
+  assert.deepEqual(fuzzy(0.9).details, [
+    "  Kind: fuzzy=1.00  Negated: no=1.00",
+    "  Judged: p=0.90  Evidence: none=1.00",
+  ]);
 
   const snap = `- region "R" [ref=a1]:\n  - paragraph [ref=e1]: Apple Pear\n- paragraph [ref=e2]: Plum`;
   const presence = { kind: pick({ presence: 1 }) };
@@ -843,6 +856,52 @@ test("Check: a subject that only wraps the one read (a button around its text) i
     '- button "Model" [ref=e1]:\n  - generic [ref=e2]: mock-model\n  - generic [ref=e3]: beta',
   );
   assert.notDeepEqual(verdict(split, more, { values: ["mock-model"] }).marginal, []);
+});
+
+test("Check --judged: Jev's verdict stands only where code verifies the evidence it names (ADR 0001)", () => {
+  const obs = parseSnapshot(
+    '- heading "Publications" [level=2] [ref=e1]\n- checkbox "Remember me" [checked] [ref=e2]\n- paragraph [ref=e3]: Draft',
+  );
+  const all = (judged: number, evidence: Record<string, number>, more: Partial<Assessment> = {}) =>
+    assessment({ judged, evidence: pick(evidence), ...more });
+  const run = (a: Assessment, values: string[]) => verdict(a, obs, { values });
+  // A near miss Jev passes: the evidence it names does not show the quoted value.
+  assert.equal(run(all(0.98, { e1: 1 }), ["Republications"]).outcome, "AMBIGUOUS");
+  assert.equal(run(all(0.98, { e1: 1 }), ["Publications"]).outcome, "JUDGED_PASSED");
+  // Evidence is the smallest top set holding 0.8: either element may show it.
+  assert.equal(run(all(0.9, { e3: 0.5, e1: 0.4, e2: 0.1 }), ["Publications"]).outcome, "JUDGED_PASSED");
+  assert.equal(run(all(0.9, { e1: 0.5, e3: 0.2, none: 0.3 }), ["Publications"]).outcome, "AMBIGUOUS");
+  // A fail saying a value is missing stands; a negated check's fail ("it is there") is verified.
+  assert.equal(run(all(0.05, { none: 1 }), ["Republications"]).outcome, "JUDGED_FAILED");
+  assert.equal(run(all(0.05, { e1: 1 }, { ...absence }), ["Publications"]).outcome, "JUDGED_FAILED");
+  assert.equal(run(all(0.05, { e1: 1 }, { ...absence }), ["Republications"]).outcome, "AMBIGUOUS");
+  assert.equal(run(all(0.95, { e1: 1 }, { ...absence }), ["Republications"]).outcome, "JUDGED_PASSED");
+  // A state is read from the evidence's flags.
+  const state = (s: string) => ({ kind: pick({ state: 1 }), state: pick({ [s]: 1 }) });
+  assert.equal(run(all(0.95, { e2: 1 }, state("checked")), []).outcome, "JUDGED_PASSED");
+  assert.equal(run(all(0.95, { e2: 1 }, state("unchecked")), []).outcome, "AMBIGUOUS");
+  // A state is verified both ways: Jev's "no" on a control its evidence shows checked is not a fail.
+  assert.equal(run(all(0.05, { e2: 1 }, state("checked")), []).outcome, "AMBIGUOUS");
+  assert.equal(run(all(0.05, { e2: 1 }, state("unchecked")), []).outcome, "JUDGED_FAILED");
+  // A control that cannot carry the state shows nothing either way (MDN's theme buttons are never "selected").
+  const button = parseSnapshot('- button "Dark" [ref=e1]');
+  assert.equal(verdict(all(0.05, { e1: 1 }, state("selected")), button, { values: [] }).outcome, "AMBIGUOUS");
+  // An absence is read in the full text, not in Jev's `ui` (lines cut at 200 characters).
+  const long = parseSnapshot(`- paragraph [ref=e1]: ${"word ".repeat(80)}Spring Sale`);
+  assert.equal(verdict(all(0.95, { e1: 1 }, { ...absence }), long, { values: ["Spring Sale"] }).outcome, "AMBIGUOUS");
+  // "X should not appear" passes only if X is nowhere on the page, whatever evidence Jev names.
+  assert.equal(run(all(0.95, { e3: 1 }, { ...absence }), ["Publications"]).outcome, "AMBIGUOUS");
+  // Unsure whether the check is negated: nothing stands, a fail included.
+  assert.equal(run(all(0.05, { e1: 1 }, { negated: pick({ yes: 0.5, no: 0.5 }) }), ["X"]).outcome, "AMBIGUOUS");
+  // Elements no longer on the page carry no evidence weight.
+  assert.equal(run(all(0.95, { e1: 0.5, gone: 0.5 }), ["Publications"]).outcome, "AMBIGUOUS");
+  // Nothing quoted, not a state: no pass on Jev's word; a subjective check stands as with --judged.
+  assert.equal(run(all(0.95, { e1: 1 }), []).outcome, "AMBIGUOUS");
+  assert.equal(run(all(0.95, { e1: 1 }, { kind: pick({ fuzzy: 1 }) }), []).outcome, "JUDGED_PASSED");
+  // An "all" assessment never reaches the code path that reads `subject`.
+  assert.equal(verdict(all(0.95, { e1: 1 }), obs, { values: ["a"], table: [["a"], ["b"]] }).outcome, "UNVERIFIABLE");
+  // Unsure verdict: AMBIGUOUS, as for a fuzzy check.
+  assert.equal(run(all(0.6, { e1: 1 }), ["Publications"]).outcome, "AMBIGUOUS");
 });
 
 test("Check: a cell and its column header are one answer, read over the column (issue #137)", () => {

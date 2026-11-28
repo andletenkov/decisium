@@ -47,7 +47,7 @@ export function containsValue(actual: string, expected: string): boolean {
   );
 }
 
-const STATE_FLAG: Record<keyof typeof STATES, [flag: string, on: boolean]> = {
+export const STATE_FLAG: Record<keyof typeof STATES, [flag: string, on: boolean]> = {
   disabled: ["disabled", true],
   enabled: ["disabled", false],
   checked: ["checked", true],
@@ -247,20 +247,11 @@ function evaluate(
   values: string[],
   log: (line: string) => void,
 ): Reading {
-  if (kind === "fuzzy") {
-    if (a.judged === undefined)
-      return {
-        outcome: "UNVERIFIABLE",
-        reason: "this is a subjective check that code cannot compare; rerun with --judged to let Jev judge it",
-      };
-    log(`  Judged: p=${a.judged.toFixed(2)}`);
-    if (a.judged >= JUDGED_THRESHOLD) return { outcome: "JUDGED_PASSED", reason: `p=${a.judged.toFixed(2)}` };
-    if (1 - a.judged >= JUDGED_THRESHOLD) return { outcome: "JUDGED_FAILED", reason: `p=${a.judged.toFixed(2)}` };
+  if (kind === "fuzzy")
     return {
-      outcome: "AMBIGUOUS",
-      reason: `Jev is unsure whether the page satisfies the check (${Math.round(a.judged * 100)}% yes)`,
+      outcome: "UNVERIFIABLE",
+      reason: "this is a subjective check that code cannot compare; rerun with --judged to let Jev judge it",
     };
-  }
   const expected = !negated;
 
   if (kind === "presence") {
@@ -484,6 +475,82 @@ function valueOf(ref: string, obs: Observation, value: string, expected: boolean
   return shows(false, actual);
 }
 
+/**
+ * --judged (ADR 0001): Jev's verdict on a check code could not decide, standing only where code verifies it:
+ * - a pass of a quoted value: the value is in the evidence (the smallest set of Jev's top `evidence` answers, on the
+ *   page, holding the judged threshold); of a state: an evidence control is in it;
+ * - a pass of a negated check ("X should not appear"): X is nowhere on the page;
+ * - a fail of a negated check ("X is there"): X is in the evidence; of a state: no evidence control is in it.
+ * A fail saying a value is missing stands as Jev's (absence has no element to show), as does a subjective check
+ * (kind fuzzy). Anything else, or a verdict code's reading contradicts, is AMBIGUOUS.
+ * Benchmark: scripts/bench-judged.ts.
+ */
+function judgedCheck(a: Assessment, obs: Observation, values: string[], log: (line: string) => void): Reading {
+  const p = a.judged ?? 0.5;
+  log(`  Judged: p=${p.toFixed(2)}  Evidence: ${fmt(a.evidence!)}`);
+  const pass = p >= JUDGED_THRESHOLD ? true : 1 - p >= JUDGED_THRESHOLD ? false : undefined;
+  const ambiguous = (reason: string): Reading => ({ outcome: "AMBIGUOUS", reason });
+  const judged = (holds: boolean, why: string): Reading => ({
+    outcome: holds ? "JUDGED_PASSED" : "JUDGED_FAILED",
+    reason: `p=${p.toFixed(2)}, ${why}`,
+  });
+  if (pass === undefined)
+    return ambiguous(`Jev is unsure whether the page satisfies the check (${Math.round(p * 100)}% yes)`);
+  const kind = gate(a.kind) ? a.kind.choice : undefined;
+  if (kind === "fuzzy") return judged(pass, "a subjective check");
+  const quoted = values.length > 0 && kind !== "state";
+  if (!quoted && kind !== "state") return ambiguous("Jev judged the check, but it quotes nothing code can verify");
+  if (quoted && !gate(a.negated))
+    return ambiguous(`Jev is unsure whether the check says it should or should not be so: ${named(a.negated)}`);
+  const negated = quoted && a.negated.choice === "yes";
+  if (!pass && !negated && kind !== "state")
+    return judged(false, "Jev judged that the page does not satisfy the check");
+  if (pass && negated) {
+    // The full text code compares (Jev's `ui` cuts long lines), and what is off the page (URL, dialog, clipboard).
+    const all = [obs.pageText, ...obs.readable.filter((e) => e.offPage).map((e) => e.value)].join("\n");
+    const shown = values.filter((v) => containsValue(all, v));
+    return shown.length
+      ? ambiguous(`Jev judged the check satisfied, but the page shows ${shown.map((v) => `"${v}"`).join(", ")}`)
+      : judged(true, "not on the page");
+  }
+  // "none" and elements no longer on the page are not evidence: the named elements carry the threshold by themselves.
+  const ranked = Object.entries(a.evidence!.probabilities)
+    .map(([ref, q]) => [subjectOf(ref, obs, ""), q] as const)
+    .filter((x): x is readonly [Element, number] => "ref" in x[0])
+    .sort((x, y) => y[1] - x[1]);
+  const els: Element[] = [];
+  let mass = 0;
+  for (const [el, q] of ranked) {
+    if (mass >= JUDGED_THRESHOLD) break;
+    els.push(el);
+    mass += q;
+  }
+  if (mass < JUDGED_THRESHOLD) return ambiguous(`Jev names no element that shows it: ${named(a.evidence!, obs)}`);
+  const shown = els.map((e) => e.line).join("; ");
+  let holds: boolean;
+  if (kind === "state") {
+    if (!gate(a.state)) return ambiguous(`Jev is unsure which state the check means: ${named(a.state)}`);
+    const truths = els.map((e) => stateOf(e.ref, a, obs));
+    holds = truths.some((t) => "holds" in t && t.holds);
+    // A control that cannot carry the state (a button "selected") or is still updating shows nothing either way.
+    if (!holds && truths.some((t) => !("holds" in t)))
+      return ambiguous(
+        `the evidence cannot show the state: ${truths
+          .map((t) => ("holds" in t ? "" : t.reason))
+          .filter(Boolean)
+          .join("; ")}`,
+      );
+  } else {
+    const shows = (v: string) => els.some((e) => containsValue(`${assertableText(e) ?? ""} ${e.text} ${e.line}`, v));
+    holds = negated ? !values.some(shows) : values.every(shows);
+  }
+  return holds === pass
+    ? judged(holds, `shown by ${shown}`)
+    : ambiguous(
+        `Jev judged the check ${pass ? "satisfied" : "not satisfied"} (p=${p.toFixed(2)}), but its evidence says otherwise: ${shown}`,
+      );
+}
+
 /** The data cells under a column header. */
 function columnCells(header: Element, obs: Observation): Element[] {
   const i = header.parent?.cells?.indexOf(header) ?? -1;
@@ -568,6 +635,11 @@ function check(
   // cover the gate's confidence) and accept only if they all reach the same outcome.
   // A reading that does not apply to the element Jev picked (e.g. "selected" on a combobox) carries no evidence.
   // A table's shape decides the kind; a one-column table is a list of texts to look for.
+  // A judged assessment answers the evidence question, not the subject one: only judgedCheck reads it.
+  if (a.evidence)
+    return table
+      ? { outcome: "UNVERIFIABLE", reason: "a table check is not judged" }
+      : judgedCheck(a, obs, values, log);
   const kinds = !table ? plausible(a.kind) : list ? ["presence"] : ["rows"];
   // Negation is one answer, applied after comparing a text or value; a state names its own, a subjective check is
   // judged whole.

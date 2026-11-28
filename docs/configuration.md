@@ -22,7 +22,7 @@ Exit codes: `0` passed, `1` a scenario failed, `2` configuration or infrastructu
 | `--parallel <n\|auto>` | Run features in parallel workers. |
 | `--headed` | Show the browser. |
 | `--strict` | Fail checks that passed with low confidence. |
-| `--judged` | Let Jev judge subjective checks. |
+| `--judged` | Let Jev judge checks code cannot decide, subjective ones included; code verifies the evidence ([details](https://andletenkov.github.io/decisium/how-it-works.html#letting-jev-judge)). |
 | `--format <name[:path]>` | Any cucumber formatter, e.g. `junit:junit.xml`. Repeatable. |
 | `--import <file>` | Your step definitions or hooks. Repeatable. |
 | `-p <profile>` | A cucumber profile. |
