@@ -4,6 +4,9 @@
 //   holds:     a check code PASSED in that run (label: satisfied);
 //   near miss: the same check with its quoted value changed a little (label: not satisfied): a digit swapped, a word
 //              prefixed ("Scheduled" -> "Rescheduled"), a count off by one. The page is unchanged, so it cannot hold.
+// Quoted variant (ADR 0001 decision): the verdict counts only with evidence code verifies. The evidence is the element
+// Jev picks as the check's subject (p >= 0.8); code reads that element's own text (so the quote is on the page) and
+// requires it to contain the check's quoted value with the comparison code uses today. No evidence: unsure.
 // Cost: the verdict is one more question in the assess request; measured as assess with it minus assess without it,
 // against the median live Step of runs/ (`jevCalls > 0`).
 // Usage: node --env-file=.env scripts/bench-judged.ts [--at examples/] [--limit 0] [--concurrency 4]
@@ -11,7 +14,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { JevDecider, jevUsage, MODEL } from "../src/jev.ts";
-import { parseSnapshot } from "../src/observation.ts";
+import { containsValue } from "../src/check.ts";
+import { assertableText, parseSnapshot } from "../src/observation.ts";
 
 const arg = (name: string, d: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -44,6 +48,7 @@ interface Case {
   step: string;
   ui: string;
   holds: boolean;
+  negated: boolean;
   set: "holds" | "near miss";
 }
 // Latest reading of each check: the last observe before its passing step event, per feature line.
@@ -65,21 +70,37 @@ for (const r of readdirSync("runs").sort()) {
 }
 const cases: Case[] = [];
 for (const [at, { step, ui }] of latest) {
-  cases.push({ at, step, ui, holds: true, set: "holds" });
+  cases.push({ at, step, ui, holds: true, negated: negated.has(step), set: "holds" });
   const quoted = step.match(/"([^"]+)"/);
   const miss = quoted && nearMiss(quoted[1]);
   // A near miss the page shows anyway is no near miss ("Re..." may exist): skip it rather than mislabel.
   // A negated check's near miss still holds ("Rebuy milk" should not appear): no near miss there, as code read it.
   if (miss && !negated.has(step) && !ui.includes(miss))
-    cases.push({ at, step: step.replace(`"${quoted[1]}"`, `"${miss}"`), ui, holds: false, set: "near miss" });
+    cases.push({
+      at,
+      step: step.replace(`"${quoted[1]}"`, `"${miss}"`),
+      ui,
+      holds: false,
+      negated: false,
+      set: "near miss",
+    });
 }
 const todo = LIMIT ? cases.slice(0, LIMIT) : cases;
 
-type Cached = { p?: number; judgedMs: number; plainMs: number; inT: number; outT: number; plainInT: number };
+type Cached = {
+  p?: number;
+  quote?: string | null;
+  judgedMs: number;
+  plainMs: number;
+  inT: number;
+  outT: number;
+  plainInT: number;
+};
 const cache: Record<string, Cached> = existsSync(CACHE) ? JSON.parse(readFileSync(CACHE, "utf8")) : {};
 const jev = new JevDecider();
 const results: (Case & Cached)[] = [];
 let next = 0;
+const obs = (ui: string) => parseSnapshot(ui).readable;
 async function timed(step: string, ui: string, judged: boolean) {
   const before = { ...jevUsage },
     t0 = performance.now();
@@ -97,12 +118,16 @@ await Promise.all(
     while (next < todo.length) {
       const c = todo[next++];
       const key = `${MODEL}|${c.at}|${c.step}`;
-      if (!cache[key])
+      if (!cache[key] || !("quote" in cache[key]))
         try {
           const j = await timed(c.step, c.ui, true);
           const plain = await timed(c.step, c.ui, false);
+          const s = j.a.subject;
+          const el =
+            (s.probabilities[s.choice] ?? 0) >= THRESHOLD ? obs(c.ui).find((e) => e.ref === s.choice) : undefined;
           cache[key] = {
             p: j.a.judged,
+            quote: el ? (assertableText(el) ?? el.line) : null,
             judgedMs: j.ms,
             plainMs: plain.ms,
             inT: j.inT,
@@ -131,23 +156,35 @@ const verdict = (r: Case & Cached): Verdict => {
     no = 1 - p >= THRESHOLD;
   return !yes && !no ? "unsure" : yes === r.holds ? "right" : "wrong";
 };
+const quotedVerdict = (r: Case & Cached): Verdict => {
+  const v = r.step.match(/"([^"]+)"/)?.[1];
+  if (!v || r.negated || (r.p ?? 0.5) < THRESHOLD) return verdict(r);
+  if (!r.quote) return "unsure";
+  return containsValue(r.quote, v) === r.holds ? "right" : "wrong";
+};
 const lines = [
   `# Judged-every-kind benchmark (${MODEL}, ${new Date().toISOString()})`,
   "",
   `Checks from \`runs/*/trace.jsonl\` under \`${AT}\`; verdict: Jev's \`satisfied\` at p >= ${THRESHOLD}.`,
   "",
-  "| set | n | right | unsure (AMBIGUOUS) | confidently wrong |",
-  "|---|---|---|---|---|",
+  "| variant | set | n | right | unsure (AMBIGUOUS) | confidently wrong |",
+  "|---|---|---|---|---|---|",
 ];
 const wrong: string[] = [];
-for (const set of ["holds", "near miss"] as const) {
-  const rs = results.filter((r) => r.set === set);
-  const n = (v: Verdict) => rs.filter((r) => verdict(r) === v).length;
-  const pc = (k: number) => `${k} (${rs.length ? Math.round((100 * k) / rs.length) : 0}%)`;
-  lines.push(`| ${set} | ${rs.length} | ${pc(n("right"))} | ${pc(n("unsure"))} | ${pc(n("wrong"))} |`);
-  for (const r of rs.filter((x) => verdict(x) === "wrong"))
-    wrong.push(`- ${set}: ${r.at} "${r.step}" p=${r.p?.toFixed(2)}`);
-}
+for (const [name, f] of [
+  ["verdict", verdict],
+  ["quoted", quotedVerdict],
+] as const)
+  for (const set of ["holds", "near miss"] as const) {
+    const rs = results.filter((r) => r.set === set);
+    const n = (v: Verdict) => rs.filter((r) => f(r) === v).length;
+    const pc = (k: number) => `${k} (${rs.length ? Math.round((100 * k) / rs.length) : 0}%)`;
+    lines.push(`| ${name} | ${set} | ${rs.length} | ${pc(n("right"))} | ${pc(n("unsure"))} | ${pc(n("wrong"))} |`);
+    for (const r of rs.filter((x) => f(x) !== "right"))
+      wrong.push(
+        `- ${name} ${f(r)}, ${set}: ${r.at} "${r.step}" p=${r.p?.toFixed(2)} quote=${JSON.stringify(r.quote)}`,
+      );
+  }
 const fresh = results.filter((r) => r.judgedMs > 0);
 const added = fresh.map((r) => r.judgedMs - r.plainMs);
 const live: number[] = [];
@@ -163,7 +200,7 @@ for (const r of readdirSync("runs")) {
 const stepS = pct(live, 50);
 lines.push(
   "",
-  `Confidently wrong (${wrong.length}):`,
+  `Not right (${wrong.length}):`,
   "",
   ...wrong,
   "",
