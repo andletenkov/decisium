@@ -59,6 +59,8 @@ export function settings(env: Record<string, string | undefined> = process.env):
     throw new Error("reportDir must be a non-empty string");
   const provider = env.DECISIUM_MODEL_PROVIDER ?? DEFAULTS.provider;
   if (!["typesafe", "openrouter"].includes(provider)) throw new Error("provider must be typesafe or openrouter");
+  if (env.DECISIUM_JUDGED === "1" && env.DECISIUM_JUDGE_ALL === "1")
+    throw new Error("judged and judgeAll are exclusive: judgeAll includes judged");
   if (env.DECISIUM_MODEL !== undefined && !env.DECISIUM_MODEL.trim())
     throw new Error("model must be a non-empty string");
   return {

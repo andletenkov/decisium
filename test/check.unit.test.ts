@@ -867,6 +867,12 @@ test("Check --judge-all: Jev's verdict stands only where code verifies the evide
   const state = (s: string) => ({ kind: pick({ state: 1 }), state: pick({ [s]: 1 }) });
   assert.equal(run(all(0.95, { e2: 1 }, state("checked")), []).outcome, "JUDGED_PASSED");
   assert.equal(run(all(0.95, { e2: 1 }, state("unchecked")), []).outcome, "AMBIGUOUS");
+  // A state is verified both ways: Jev's "no" on a control its evidence shows checked is not a fail.
+  assert.equal(run(all(0.05, { e2: 1 }, state("checked")), []).outcome, "AMBIGUOUS");
+  assert.equal(run(all(0.05, { e2: 1 }, state("unchecked")), []).outcome, "JUDGED_FAILED");
+  // An absence is read in the full text, not in Jev's `ui` (lines cut at 200 characters).
+  const long = parseSnapshot(`- paragraph [ref=e1]: ${"word ".repeat(80)}Spring Sale`);
+  assert.equal(verdict(all(0.95, { e1: 1 }, { ...absence }), long, { values: ["Spring Sale"] }).outcome, "AMBIGUOUS");
   // "X should not appear" passes only if X is nowhere on the page, whatever evidence Jev names.
   assert.equal(run(all(0.95, { e3: 1 }, { ...absence }), ["Publications"]).outcome, "AMBIGUOUS");
   // Unsure whether the check is negated: nothing stands, a fail included.

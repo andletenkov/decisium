@@ -277,45 +277,32 @@ test("runAssertion --judge-all: code decides first; Jev judges, with verified ev
   assert.equal(m.assessed, 1);
 });
 
-test("runAssertion --judge-all: evidence still missing once the page is idle is judged, not while it may change", async () => {
-  const d = model();
+test("runAssertion --judge-all: evidence still missing once the page is idle is judged, settled like every look", async () => {
   const asked: unknown[] = [];
-  const assess = d.assess;
-  d.assess = async (step, obs, judged) => {
-    asked.push(judged);
-    const a = await assess(step, obs, false);
-    return judged === "all" ? { ...a, judged: 0.95, evidence: sure("e3") } : a;
-  };
-  // The area stays missing (PENDING) through the screens; Jev is asked to judge only at the end. A replay that needs a
-  // settled page (Unsettled) settles and asks again, as every look does.
   let unsettled = true;
-  const plain = d.assess;
+  const d = model();
+  const assess = d.assess;
+  // The area stays missing (PENDING); Jev judges only at the end. Its first answer needs a settled page (replay).
   d.assess = async (step, obs, judged) => {
     if (judged === "all" && unsettled) {
       unsettled = false;
       throw new Unsettled();
     }
-    return plain(step, obs, judged);
+    asked.push(judged);
+    const a = await assess(step, obs, false);
+    return judged === "all" ? { ...a, judged: 0.95, evidence: sure("e3") } : a;
   };
   let settles = 0;
   const rt = { ...screens(loading, loading), settle: async () => void settles++ };
-  const r = await runAssertion(ABSENT, rt, d, () => {}, "all");
-  assert.equal(r.outcome, "JUDGED_PASSED");
+  assert.equal((await runAssertion(ABSENT, rt, d, () => {}, "all")).outcome, "JUDGED_PASSED");
   assert.equal(settles, 1);
   assert.deepEqual(asked, [false, "all"]);
-  // A table check is matched by code only: never judged.
-  asked.length = 0;
-  const table = await runAssertion(
-    "the list should show",
-    screens(loading),
-    d,
-    () => {},
-    "all",
-    {},
-    {
-      table: [["Name"], ["Spring Sale"]],
-    },
-  );
-  assert.equal(asked.includes("all"), false);
-  assert.notEqual(table.outcome, "JUDGED_PASSED");
+});
+
+test("runAssertion --judge-all: a table check is matched by code only, never judged", async () => {
+  const m = model();
+  const table = { table: [["Name"], ["Spring Sale"]] };
+  const r = await runAssertion("the list should show", screens(loading), m, () => {}, "all", {}, table);
+  assert.equal(m.asked.judged, false);
+  assert.notEqual(r.outcome, "JUDGED_PASSED");
 });

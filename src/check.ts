@@ -478,7 +478,7 @@ function valueOf(ref: string, obs: Observation, value: string, expected: boolean
  * - a pass of a quoted value: the value is in the evidence (the smallest set of Jev's top `evidence` answers, on the
  *   page, holding the judged threshold); of a state: an evidence control is in it;
  * - a pass of a negated check ("X should not appear"): X is nowhere on the page;
- * - a fail of a negated check ("X is there"): X is in the evidence.
+ * - a fail of a negated check ("X is there"): X is in the evidence; of a state: no evidence control is in it.
  * A fail saying a value is missing stands as Jev's (absence has no element to show), as does a subjective check
  * (kind fuzzy, as with --judged). Anything else, or a verdict code's reading contradicts, is AMBIGUOUS.
  * Benchmark: scripts/bench-judged.ts.
@@ -501,9 +501,12 @@ function judgedCheck(a: Assessment, obs: Observation, values: string[], log: (li
   if (quoted && !gate(a.negated))
     return ambiguous(`Jev is unsure whether the check says it should or should not be so: ${named(a.negated)}`);
   const negated = quoted && a.negated.choice === "yes";
-  if (!pass && !negated) return judged(false, "Jev judged that the page does not satisfy the check");
+  if (!pass && !negated && kind !== "state")
+    return judged(false, "Jev judged that the page does not satisfy the check");
   if (pass && negated) {
-    const shown = values.filter((v) => containsValue(obs.text, v));
+    // The full text code compares (Jev's `ui` cuts long lines), and what is off the page (URL, dialog, clipboard).
+    const all = [obs.pageText, ...obs.readable.filter((e) => e.offPage).map((e) => e.value)].join("\n");
+    const shown = values.filter((v) => containsValue(all, v));
     return shown.length
       ? ambiguous(`Jev judged the check satisfied, but the page shows ${shown.map((v) => `"${v}"`).join(", ")}`)
       : judged(true, "not on the page");
