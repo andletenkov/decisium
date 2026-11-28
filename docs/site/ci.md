@@ -58,6 +58,9 @@ commit the cassette:
 decisium run features/campaign.feature --record new
 ```
 
+With `--judged`, a check code cannot decide asks Jev on every run: its verdict is never stored in the cassette. CI
+then needs a key for those checks, and they cost a model call each run.
+
 Optional, to collapse cassette diffs on GitHub: add `*.cassette.json linguist-generated=true` to `.gitattributes`.
 
 ## Pin an ambiguous target

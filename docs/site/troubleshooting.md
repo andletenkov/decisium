@@ -9,7 +9,8 @@ the page text, a rerun command, ready for a coding agent), a screenshot, a Playw
 |---|---|---|
 | `ASSERTION_FAILED` | The app is wrong. | Fix the app, not the Step. |
 | `AMBIGUOUS` | The Step could mean more than one element. | Quote the label or name the area, or [pin](ci.md#pin-an-ambiguous-target) a candidate. |
-| `UNVERIFIABLE` | The check quotes nothing to compare, or its evidence never arrived: the area it names is not on the screen, or was still loading. | Quote the expected value; name an area that is on the screen; check what the loaded page shows first. |
+| `UNVERIFIABLE` | The check quotes nothing to compare, or its evidence never arrived: the area it names is not on the screen, or was still loading. | Quote the expected value; name an area that is on the screen; check what the loaded page shows first. Or let Jev judge it: [`--judged`](how-it-works.md#letting-jev-judge). |
+| `JUDGED_FAILED` | With `--judged`: code could not decide the check, and Jev judged it does not hold. The reason names the elements that show it. | Read the reason: fix the app, or rephrase the check so code can compare it. |
 | `ELEMENT_NOT_FOUND` | Nothing matches the Step. | Use the page's own label. |
 | `BLOCKED` | The task cannot be done on this page. | Check the start URL and earlier Steps; menus may need "hover". |
 | `APP_ERROR` | The Step was blocked, and a server error (5xx) on a request it needed explains why. See [failed requests](#failed-requests). | Fix the backend; rerun if intermittent. To test an expected error, check for its message. |

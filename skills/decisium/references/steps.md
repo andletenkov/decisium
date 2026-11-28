@@ -174,7 +174,7 @@ Elements inside iframes and open shadow roots are part of the page like any othe
 
 A check is decided by code, not by the model. Jev only identifies *what* to look at (the subject or area) and *what
 kind* of check it is; code then collects the page's evidence and compares. Jev is never asked whether a check passes
-(only `--judged` checks). A check that cannot be compared is `UNVERIFIABLE`, not passed.
+(only with `--judged`, for a check code cannot decide). A check that cannot be compared is `UNVERIFIABLE`, not passed.
 
 Like Playwright's `expect`, a check that does not pass yet is retried each time the page changes, until it passes or
 the page has nothing left pending (up to 5 s). A check that already holds passes at once, so check what only the new
@@ -242,8 +242,12 @@ is unclear which one is meant, the check is `UNVERIFIABLE`: quote the value.
 
 ### Judged checks
 
-A subjective check (`the article should be well written`) cannot be compared by code. With `--judged`, Jev judges it
-and the result is reported as `JUDGED_PASSED` or `JUDGED_FAILED`, never as a plain pass.
+Some checks code cannot decide: a subjective one (`the article should be well written`), or a phrasing it has no rule
+for (`every row should show "English" in the Language column`). With `--judged`, Jev judges them and names the
+elements that show its answer; code verifies those elements (the quoted value is in them, the control is in the
+state, a "should not appear" value is nowhere on the page) and otherwise reports `AMBIGUOUS`. The result is
+`JUDGED_PASSED` or `JUDGED_FAILED`, never a plain pass. Checks code can decide are never judged. Prefer a check code
+can compare: it replays from the cassette, while a judged verdict asks the model on every run.
 
 ### Marginal passes
 
