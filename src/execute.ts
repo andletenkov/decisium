@@ -1,6 +1,6 @@
 // Step execution (task 0051): one Gherkin Step from text to Step outcome, without cucumber. steps.ts adapts it.
 import { UiChanged, type Cassette } from "./cassette.ts";
-import type { Decider, ScenarioLines } from "./decision.ts";
+import type { Decider, Judged, ScenarioLines } from "./decision.ts";
 import { modelUsage } from "./model-decider.ts";
 import { settings } from "./options.ts";
 import type { DecisionMetadata } from "./decision-provider.ts";
@@ -28,7 +28,7 @@ export interface StepContext {
   log: (line: string) => void;
   /** Wraps each Decider the Step uses (the run's trace). */
   trace?: (d: Decider) => Decider;
-  judged?: boolean;
+  judged?: Judged;
   /** A Marginal pass fails as AMBIGUOUS. */
   strict?: boolean;
   /** The Scenario's Step lines and this Step's index: tells Jev where an Action step ends. */
@@ -101,7 +101,7 @@ export async function executeStep(text: string, ctx: StepContext): Promise<StepR
       if (intent && Object.keys(intent).length) log(`  Intent: ${JSON.stringify(intent)}`);
       if (intent?.value && kind !== "assertion") unquoted.push([intent.value, row]);
       return kind === "assertion"
-        ? await runAssertion(text, rt, decider, log, !!ctx.judged, { ...earlier }, arg, intent, deadline)
+        ? await runAssertion(text, rt, decider, log, ctx.judged ?? false, { ...earlier }, arg, intent, deadline)
         : await runStep(row, rt, decider, log, kind === "attempt", docString, intent, ctx.scenario);
     } catch (err) {
       if (/max_tokens_exceeded/.test(String((err as Error)?.message))) {

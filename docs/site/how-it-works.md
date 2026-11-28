@@ -10,7 +10,7 @@ page ──► list of elements ──► Jev picks one + an action ──► Pl
 3. **Act.** Playwright performs the action, Decisium reads the new page, and the loop repeats until the Step's task is
    done. `I delete the campaign` may open a menu first, then click Delete.
 4. **Check.** For a `Then` Step, Jev only says what the check means, in one request: its kind, its subject or area, whether it says "not", and whether its words name an area at all (one that names none reads the whole page). Code collects the
-   page's evidence and compares; Jev is never asked whether the check passes (except `--judged`). Evidence that is
+   page's evidence and compares; Jev is never asked whether the check passes (except `--judged`, and `--judge-all` where code cannot decide). Evidence that is
    missing (the area is not on the screen, the list is still loading) is waited for, then reported as `UNVERIFIABLE`,
    never as a pass.
 5. **Refuse to guess.** When the pick is unclear (two "Save" buttons), the Step fails as `AMBIGUOUS` instead of
@@ -21,4 +21,4 @@ page ──► list of elements ──► Jev picks one + an action ──► Pl
    `PASSED`; an `AMBIGUOUS` answer is never recorded.
 
 Steps Decisium recognises on its own (`I press Escape`, `I go back`, `I go to "/settings"`) skip the model.
-`decisium run -v` prints every page snapshot and answer.
+`decisium run -v` prints every page snapshot and answer. [What Jev is asked](questions.html) lists every question.

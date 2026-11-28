@@ -1,35 +1,34 @@
-// Benchmark for ADR 0001: may Jev judge any check, if code verifies the evidence it gives?
-// One rule for every check (judged(), below):
-//   Jev's verdict `satisfied` (p >= 0.8 yes / no, else AMBIGUOUS), plus one request with two questions over the same
-//   elements: "which elements show what decides `check`" (evidence: the smallest set of top answers holding p >= 0.8)
-//   and "which element shows that `check` does NOT hold" (a confident counterexample contradicts a yes: AMBIGUOUS).
-//   A yes passes only if code verifies the evidence: for a state check, an evidence element is in the state (the
-//   flags code reads today); for a check quoting a value, an evidence element contains it (none does, if negated).
+// Benchmark for ADR 0001 (--judge-all): Jev judges every check, and code verifies the evidence it names
+// (check.ts judgedCheck). The evidence question replaces the subject question, so the assess request keeps its size.
+// Per case, outcomes from the real check.ts verdict():
+//   today:          assess as today, code compares (no --judged);
+//   bare verdict:   Jev's verdict alone (p >= 0.8 pass / fail, else AMBIGUOUS);
+//   Jev judges all: assess(..., "all") on every check, verdict() with the evidence check;
+//   --judge-all:    as shipped (runner.ts): code first, Jev judges only what code leaves AMBIGUOUS/UNVERIFIABLE.
 // Cases, from the latest passing run of each check in runs/*/trace.jsonl under --at (default examples/). Every label is
 // known by construction; a case that fails is made by changing the check's wording or the page snapshot, never both:
 //   holds / near miss:     the check as written; its quoted value nudged ("Publications" -> "Republications")
-//   negated holds / shown: "X should not appear" as written; the page with X written into the area the check names
+//   negated holds / shown: "X should not appear": a value the page lacks / one it shows (or written into its area)
 //   state holds / flipped: a state check as written; the page with its subject's state flag flipped
 //   every / every but one, none / none but one: a table column made uniform (or made free of a value) in the snapshot,
 //                          then one row (the last, the one a skimming reader misses) changed back
-// Also: the bare verdict without evidence, for comparison; and the time each request adds against the median live Step.
-// Usage: node --env-file=.env scripts/bench-judged.ts [--at examples/] [--concurrency 4]
-// Answers are cached in runs/bench-judged/cache.json (delete it to re-measure).
+// Time and tokens: assess today against assess with --judge-all, paired per case, in alternating order.
+// Usage: node --env-file=.env scripts/bench-judged.ts [--at examples/] [--concurrency 1]
+// Answers are cached in runs/bench-judged/cache.json (delete it to re-measure). Tokens are exact at --concurrency 1.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { containsValue, STATE_FLAG } from "../src/check.ts";
-import type { STATES } from "../src/decision.ts";
-import { choice } from "../src/decision-provider.ts";
-import { JevDecider, jevUsage, MODEL, narrow, reduceUi } from "../src/jev.ts";
-import { assertableText, type Element, parseSnapshot, withPage } from "../src/observation.ts";
-import { createProvider } from "../src/providers.ts";
+import { type Expectation, STATE_FLAG, verdict } from "../src/check.ts";
+import type { Assessment, Judged, STATES } from "../src/decision.ts";
+import { JevDecider, jevUsage, MODEL } from "../src/jev.ts";
+import { parseSnapshot, withPage } from "../src/observation.ts";
+import { readStep } from "../src/step.ts";
 
 const arg = (name: string, d: string) => {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 ? process.argv[i + 1] : d;
 };
 const AT = arg("at", "examples/");
-const CONCURRENCY = Number(arg("concurrency", "4"));
+const CONCURRENCY = Number(arg("concurrency", "1"));
 const OUT = "runs/bench-judged";
 const CACHE = join(OUT, "cache.json");
 const T = 0.8; // check.ts JUDGED_THRESHOLD and the confidence gate
@@ -244,113 +243,34 @@ function page(ui: string) {
   const url = ui.match(/^- url: (.*)$/m)?.[1];
   return url ? withPage(o, url, ui.match(/^- title: (.*)$/m)?.[1] ?? "") : o;
 }
-const provider = createProvider();
 const jev = new JevDecider();
-type Pick = { choice: string; probabilities: Record<string, number> };
-/** The evidence request: the elements that decide `check`, and one that shows it does not hold. */
-async function evidence(check: string, ui: string) {
-  const o = page(ui);
-  let tokens = 0;
-  const ask = async (state: Record<string, string>, questions: Record<string, ReturnType<typeof choice>>) => {
-    const r = await provider.decide({ state, questions }, { timeoutMs: 30000 });
-    tokens += (r.usage?.inputTokens ?? 0) + (r.usage?.outputTokens ?? 0);
-    return r.answers as Record<string, Pick>;
-  };
-  const reduced = await reduceUi(
-    ui,
-    async (sections) =>
-      (
-        await ask(
-          { check, ...sections },
-          {
-            pick: choice(
-              "Which of these sections of the page holds what `check` needs?",
-              Object.fromEntries(Object.keys(sections).map((k) => [k, `section \`${k}\``])),
-            ),
-          },
-        )
-      ).pick,
-  );
-  const state = { check, ui: reduced };
-  const EVIDENCE =
-    "Which element in `ui` shows the text, value or state that decides whether `check` holds, regardless of whether it does?";
-  const COUNTER = "Which element in `ui` shows that `check` does NOT hold?";
-  const options = await narrow(
-    Object.fromEntries(o.readable.map((e) => [e.ref, e.line])),
-    { none: "No element in `ui` shows it." },
-    async (c) => (await ask(state, { pick: choice(EVIDENCE, c) })).pick,
-  );
-  const a = await ask(state, { evidence: choice(EVIDENCE, options), counter: choice(COUNTER, options) });
-  return { evidence: a.evidence, counter: a.counter, tokens };
-}
-
-type Cached = {
-  a: Pick & { judged?: number; negated: Pick; kind: Pick; state: Pick };
-  evidence: Pick;
-  counter: Pick;
-  assessMs: number;
-  plainMs: number;
-  evidenceMs: number;
-  evidenceTokens: number;
-  /** The evidence questions asked inside the assess request (one request), timed against assess today, paired. */
-  inline?: Cached["a"] & { evidence: Pick; counter: Pick };
-  inlineMs?: number;
-  inlineTokens?: number;
-  pairedPlainMs?: number;
-  pairedPlainTokens?: number;
-};
+type Asked = { a: Assessment; ms: number; tokens: number };
+type Cached = { today: Asked; all: Asked };
 const cache: Record<string, Cached> = existsSync(CACHE) ? JSON.parse(readFileSync(CACHE, "utf8")) : {};
 const results: (Case & Cached)[] = [];
 let next = 0;
-const ms = async <R>(f: () => Promise<R>): Promise<[R, number]> => {
+async function ask(c: Case, judged: Judged): Promise<Asked> {
+  const before = jevUsage.inputTokens + jevUsage.outputTokens;
   const t0 = performance.now();
-  return [await f(), performance.now() - t0];
-};
+  const a = await jev.assess(c.step, page(c.ui), judged);
+  return { a, ms: performance.now() - t0, tokens: jevUsage.inputTokens + jevUsage.outputTokens - before };
+}
 await Promise.all(
   Array.from({ length: CONCURRENCY }, async () => {
     while (next < cases.length) {
-      const c = cases[next++];
+      const i = next++;
+      const c = cases[i];
       const key = `${MODEL}|${c.at}|${c.step}|${c.ui.length}|${c.set}`;
-      if (cache[key] && !cache[key].inline)
-        try {
-          // Paired, in alternating order (a warm cache favours the second call); tokens exact at --concurrency 1.
-          const run = async (evidence: boolean) => {
-            const before = { ...jevUsage };
-            const [a, t] = await ms(() => jev.assess(c.step, page(c.ui), evidence, evidence));
-            return {
-              a,
-              t,
-              tokens: jevUsage.inputTokens + jevUsage.outputTokens - before.inputTokens - before.outputTokens,
-            };
-          };
-          const first = next % 2 === 0;
-          const x = await run(first);
-          const y = await run(!first);
-          const [inl, plain] = first ? [x, y] : [y, x];
-          Object.assign(cache[key], {
-            inline: { ...(inl.a as unknown as Cached["a"]), judged: inl.a.judged },
-            inlineMs: inl.t,
-            inlineTokens: inl.tokens,
-            pairedPlainMs: plain.t,
-            pairedPlainTokens: plain.tokens,
-          });
-        } catch (err) {
-          console.error(`skip inline ${c.at} "${c.step}": ${(err as Error).message}`);
-        }
       if (!cache[key])
         try {
-          const [a, assessMs] = await ms(() => jev.assess(c.step, page(c.ui), true));
-          const [, plainMs] = await ms(() => jev.assess(c.step, page(c.ui), false));
-          const [ev, evidenceMs] = await ms(() => evidence(c.step, c.ui));
-          cache[key] = {
-            a: { ...(a as unknown as Cached["a"]), judged: a.judged },
-            evidence: ev.evidence,
-            counter: ev.counter,
-            assessMs,
-            plainMs,
-            evidenceMs,
-            evidenceTokens: ev.tokens,
-          };
+          // Alternating order: a warm cache favours the second call.
+          if (i % 2) {
+            const today = await ask(c, false);
+            cache[key] = { today, all: await ask(c, "all") };
+          } else {
+            const all = await ask(c, "all");
+            cache[key] = { all, today: await ask(c, false) };
+          }
         } catch (err) {
           console.error(`skip ${c.at} "${c.step}": ${(err as Error).message}`);
           continue;
@@ -363,69 +283,36 @@ mkdirSync(OUT, { recursive: true });
 writeFileSync(CACHE, JSON.stringify(cache, null, 1));
 
 type Outcome = "pass" | "fail" | "ambiguous";
-const sure = (p: Pick | undefined) => (p && (p.probabilities[p.choice] ?? 0) >= T ? p.choice : undefined);
-function bare(r: Case & Cached): Outcome {
-  const p = r.a.judged ?? 0.5;
+const expectation = (r: Case): Expectation => ({ values: readStep({ text: r.step, kind: "assertion" }).values });
+const outcome = (o: string): Outcome =>
+  ["PASSED", "JUDGED_PASSED"].includes(o)
+    ? "pass"
+    : ["ASSERTION_FAILED", "JUDGED_FAILED"].includes(o)
+      ? "fail"
+      : "ambiguous";
+const today = (r: Case & Cached) => outcome(verdict(r.today.a, page(r.ui), expectation(r)).outcome);
+const bare = (r: Case & Cached): Outcome => {
+  const p = r.all.a.judged ?? 0.5;
   return p >= T ? "pass" : 1 - p >= T ? "fail" : "ambiguous";
-}
-/** A case read from the one-request answers. */
-const inline = (r: Case & Cached): Case & Cached =>
-  r.inline ? { ...r, a: r.inline, evidence: r.inline.evidence, counter: r.inline.counter } : r;
-/** The rule under test. Returns the outcome and why. */
-function judged(r: Case & Cached): [Outcome, string] {
-  const verdict = bare(r);
-  const v = quoted(r.step);
-  const kind = sure(r.a.kind);
-  const verifiable = !!v && kind !== "state" && kind !== "fuzzy";
-  // Every claim that something is shown is verified: a pass, and the fail of a negated check ("X is there"). A fail
-  // that says a value is missing cannot be (evidence of absence is the page unread), so it stands as a fail.
-  const claimsShown = verdict === "pass" || (verifiable && sure(r.a.negated) === "yes");
-  if (verdict === "ambiguous" || !claimsShown) return [verdict, `p=${r.a.judged?.toFixed(2)}`];
-  const counter = sure(r.counter);
-  if (verdict === "pass" && counter && counter !== "none") return ["ambiguous", `counterexample ${counter}`];
-  const ranked = Object.entries(r.evidence.probabilities).sort((x, y) => y[1] - x[1]);
-  const refs: string[] = [];
-  let mass = 0;
-  for (const [ref, p] of ranked) {
-    if (mass >= T) break;
-    refs.push(ref);
-    mass += p;
-  }
-  const o = page(r.ui);
-  const els = refs.map((ref) => o.readable.find((e) => e.ref === ref)).filter((e): e is Element => !!e);
-  if (mass < T || !els.length) return ["ambiguous", "no evidence"];
-  const shown = els.map((e) => e.line).join(" | ");
-  if (kind === "state") {
-    const state = sure(r.a.state) as keyof typeof STATES | undefined;
-    if (!state) return ["ambiguous", "state unsure"];
-    const [flag, on] = STATE_FLAG[state];
-    // As check.ts stateOf: a navigation link is "selected" via aria-current.
-    const ok = els.some(
-      (e) => e.state.split(/\s+/).includes(`[${flag === "selected" && e.role === "link" ? "current" : flag}]`) === on,
-    );
-    return [ok ? "pass" : "fail", shown];
-  }
-  if (!verifiable) return ["pass", shown];
-  const negated = sure(r.a.negated);
-  if (!negated) return ["ambiguous", "negation unsure"];
-  // The evidence of "X should not appear" is where X would be: the elements the check names.
-  const hit = els.some((e) => containsValue(`${assertableText(e) ?? ""} ${e.text} ${e.line}`, v));
-  const outcome = hit === (negated === "yes") ? "fail" : "pass";
-  // Code's reading of the evidence decides; a verdict it contradicts is not trusted either way.
-  return [outcome === verdict ? outcome : "ambiguous", shown];
-}
+};
+const judgeAll = (r: Case & Cached) => verdict(r.all.a, page(r.ui), expectation(r));
+/** Code first; --judge-all only where code cannot decide (AMBIGUOUS, UNVERIFIABLE). */
+const fallback = (r: Case & Cached): Outcome => {
+  const t = today(r);
+  return t === "ambiguous" ? outcome(judgeAll(r).outcome) : t;
+};
 
 function pct(xs: number[], p: number) {
   const s = [...xs].sort((a, b) => a - b);
   return s.length ? s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))] : Number.NaN;
 }
 const lines = [
-  `# Judged checks with verified evidence (${MODEL}, ${new Date().toISOString()})`,
+  `# --judge-all benchmark (${MODEL}, ${new Date().toISOString()})`,
   "",
-  `Checks from \`runs/*/trace.jsonl\` under \`${AT}\`. Right: pass when it holds, fail when not. Wrong: the opposite.`,
+  `Checks from \`runs/*/trace.jsonl\` under \`${AT}\`. Right / ambiguous / wrong: pass when it holds, fail when not.`,
   "",
-  "| set | n | bare: right / ambiguous / wrong | separate request: right / ambiguous / wrong | inside assess: right / ambiguous / wrong |",
-  "|---|---|---|---|---|",
+  "| set | n | today (code) | bare verdict | Jev judges all | --judge-all (code, then Jev) |",
+  "|---|---|---|---|---|---|",
 ];
 const misses: string[] = [];
 for (const set of SETS) {
@@ -433,18 +320,17 @@ for (const set of SETS) {
   if (!rs.length) continue;
   const score = (o: Outcome, holds: boolean) =>
     o === "ambiguous" ? "ambiguous" : (o === "pass") === holds ? "right" : "wrong";
-  const pc = (k: number) => `${Math.round((100 * k) / rs.length)}%`;
-  const count = (f: (r: Case & Cached) => Outcome, s: string) =>
-    pc(rs.filter((r) => score(f(r), r.holds) === s).length);
-  const ev = (r: Case & Cached) => judged(r)[0];
-  const inl = (r: Case & Cached) => judged(inline(r))[0];
   const three = (f: (r: Case & Cached) => Outcome) =>
-    ["right", "ambiguous", "wrong"].map((x) => count(f, x)).join(" / ");
-  lines.push(`| ${set} | ${rs.length} | ${three(bare)} | ${three(ev)} | ${three(inl)} |`);
+    ["right", "ambiguous", "wrong"]
+      .map((x) => `${Math.round((100 * rs.filter((r) => score(f(r), r.holds) === x).length) / rs.length)}%`)
+      .join(" / ");
+  lines.push(
+    `| ${set} | ${rs.length} | ${three(today)} | ${three(bare)} | ${three((r) => outcome(judgeAll(r).outcome))} | ${three(fallback)} |`,
+  );
   for (const r of rs) {
-    const [o, why] = judged(inline(r));
-    if (score(o, r.holds) !== "right")
-      misses.push(`- ${set}, ${score(o, r.holds)}: ${r.at} "${r.step}" (${why.slice(0, 160)})`);
+    const v = judgeAll(r);
+    const sc = score(outcome(v.outcome), r.holds);
+    if (sc !== "right") misses.push(`- ${set}, ${sc}: ${r.at} "${r.step}" (${(v.reason ?? "").slice(0, 160)})`);
   }
 }
 const live: number[] = [];
@@ -458,108 +344,46 @@ for (const r of readdirSync("runs")) {
     }
 }
 const s = (x: number) => `${(x / 1000).toFixed(2)} s`;
-const col = (f: (r: Cached) => number) => results.map(f);
-const added = col((r) => r.assessMs - r.plainMs + r.evidenceMs);
 const step = pct(live, 50) * 1000;
-const paired = results.filter((r) => r.inlineMs !== undefined);
-const inlineAdded = paired.map((r) => r.inlineMs! - r.pairedPlainMs!);
+const row = (name: string, xs: number[], f = s) => `| ${name} | ${f(pct(xs, 50))} | ${f(pct(xs, 90))} |`;
+const added = results.map((r) => r.all.ms - r.today.ms);
 lines.push(
   "",
-  `Not right, evidence inside assess (${misses.length}):`,
+  `Not right when Jev judges all (${misses.length}):`,
   "",
   ...misses,
   "",
-  "## Time (per check Step, n = " + results.length + ")",
-  "",
-  "| request | p50 | p90 |",
-  "|---|---|---|",
-  `| assess today | ${s(
-    pct(
-      col((r) => r.plainMs),
-      50,
-    ),
-  )} | ${s(
-    pct(
-      col((r) => r.plainMs),
-      90,
-    ),
-  )} |`,
-  `| assess + verdict | ${s(
-    pct(
-      col((r) => r.assessMs),
-      50,
-    ),
-  )} | ${s(
-    pct(
-      col((r) => r.assessMs),
-      90,
-    ),
-  )} |`,
-  `| evidence request | ${s(
-    pct(
-      col((r) => r.evidenceMs),
-      50,
-    ),
-  )} | ${s(
-    pct(
-      col((r) => r.evidenceMs),
-      90,
-    ),
-  )} |`,
-  `| added in total | ${s(pct(added, 50))} | ${s(pct(added, 90))} |`,
-  "",
-  `Evidence inside the assess request, paired with assess today on the same case (n = ${paired.length}):`,
+  `## Time and tokens per check, paired (n = ${results.length})`,
   "",
   "| | p50 | p90 |",
   "|---|---|---|",
-  `| assess today | ${s(
-    pct(
-      paired.map((r) => r.pairedPlainMs!),
-      50,
-    ),
-  )} | ${s(
-    pct(
-      paired.map((r) => r.pairedPlainMs!),
-      90,
-    ),
-  )} |`,
-  `| assess + verdict + evidence | ${s(
-    pct(
-      paired.map((r) => r.inlineMs!),
-      50,
-    ),
-  )} | ${s(
-    pct(
-      paired.map((r) => r.inlineMs!),
-      90,
-    ),
-  )} |`,
-  `| added (paired difference) | ${s(pct(inlineAdded, 50))} | ${s(pct(inlineAdded, 90))} |`,
-  `| tokens today -> with evidence | ${pct(
-    paired.map((r) => r.pairedPlainTokens!),
-    50,
-  )} -> ${pct(
-    paired.map((r) => r.inlineTokens!),
-    50,
-  )} | ${pct(
-    paired.map((r) => r.pairedPlainTokens!),
-    90,
-  )} -> ${pct(
-    paired.map((r) => r.inlineTokens!),
-    90,
-  )} |`,
-  `| added / median live check Step | +${Math.round((100 * pct(inlineAdded, 50)) / step)}% | +${Math.round((100 * pct(inlineAdded, 90)) / step)}% |`,
+  row(
+    "assess today",
+    results.map((r) => r.today.ms),
+  ),
+  row(
+    "assess --judge-all",
+    results.map((r) => r.all.ms),
+  ),
+  row("added (paired difference)", added),
+  row(
+    "tokens today",
+    results.map((r) => r.today.tokens),
+    String,
+  ),
+  row(
+    "tokens --judge-all",
+    results.map((r) => r.all.tokens),
+    String,
+  ),
+  row(
+    "tokens added (paired)",
+    results.map((r) => r.all.tokens - r.today.tokens),
+    String,
+  ),
   "",
-  `- Median live check Step (${live.length} from runs/): ${s(step)}; added at p50: +${Math.round((100 * pct(added, 50)) / step)}%, at p90: +${Math.round((100 * pct(added, 90)) / step)}%`,
-  `- Evidence request tokens: p50 ${pct(
-    col((r) => r.evidenceTokens),
-    50,
-  )}, p90 ${pct(
-    col((r) => r.evidenceTokens),
-    90,
-  )}`,
-  "- The evidence request can run in parallel with assess (it does not read its answers): then only max(), not the sum, is added.",
-  "- Replay: verdicts are never stored, so a judged check asks on every run, cassette or not.",
+  `- Median live check Step (${live.length} from runs/): ${s(step)}; added at p50 +${Math.round((100 * pct(added, 50)) / step)}%, p90 +${Math.round((100 * pct(added, 90)) / step)}%`,
+  "- Replay: a judged verdict is never stored, so --judge-all asks on every run, cassette or not.",
 );
 writeFileSync(join(OUT, "report.md"), `${lines.join("\n")}\n`);
 console.log(lines.join("\n"));

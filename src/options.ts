@@ -13,6 +13,7 @@ const ENV = {
   record: "RECORD",
   headed: "HEADED",
   judged: "JUDGED",
+  judgeAll: "JUDGE_ALL",
   strict: "STRICT",
   verbose: "VERBOSE",
   debug: "DEBUG",
@@ -27,7 +28,7 @@ const ENV = {
   "confidence.answer": "CONFIDENCE_ANSWER",
 } as const;
 const TEXT = ["url", "record", "reportDir", "states", "provider", "model"];
-const BOOL = ["headed", "judged", "strict", "verbose", "debug", "agentReport"];
+const BOOL = ["headed", "judged", "judgeAll", "strict", "verbose", "debug", "agentReport"];
 
 /** Tuning values (issue 16): defaults, overridden by DECISIUM_* env (filled from worldParameters.decisium). */
 export const DEFAULTS = {

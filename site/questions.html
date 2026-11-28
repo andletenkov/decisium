@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What Jev is asked · Decisium</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/nocturne.css">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/search-index.js" defer></script>
+<script src="assets/search.js" defer></script>
+<script>const q = new URLSearchParams(location.search).get("theme");
+let saved = null; try { saved = localStorage.getItem("theme"); } catch {}
+document.documentElement.dataset.theme = q || saved || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+function setTheme(t) { document.documentElement.dataset.theme = t; try { localStorage.setItem("theme", t); } catch {} }
+document.addEventListener("click", e => { const a = e.target.closest("a[href]"); if (!a || /^(https?:|#)/.test(a.getAttribute("href"))) return;
+  const u = new URL(a.href); u.searchParams.set("theme", document.documentElement.dataset.theme); a.href = u.href; });</script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><svg class="mark" width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><path d="M8 8H30A24 24 0 0 1 30 56H8ZM31 19L44 32L31 45L18 32Z" fill="currentColor" fill-rule="evenodd"/><path d="M31 22L41 32L31 42L21 32Z" fill="var(--a)"/></svg><span class="wordmark" aria-label="decisium">dec<span class="i">ı</span>s<span class="i">ı</span>um</span></a>
+  <div class="search"><input type="search" id="search" placeholder="Search docs" aria-label="Search docs" autocomplete="off"><kbd>/</kbd><div class="search-results" role="listbox" hidden></div></div>
+  <nav class="top-links"><a class="icon-link" href="https://github.com/andletenkov/decisium" aria-label="GitHub" title="GitHub"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link npm-version" href="https://www.npmjs.com/package/decisium" aria-label="npm, version 0.5.4" title="npm"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M1.763 0C.786 0 0 .786 0 1.763v20.474C0 23.214.786 24 1.763 24h20.474c.977 0 1.763-.786 1.763-1.763V1.763C24 .786 23.214 0 22.237 0zM5.13 5.323l13.837.019-.009 13.836h-3.464l.01-10.382h-3.456L12.04 19.17H5.113z"/></svg><span>v0.5.4</span></a>
+    <button class="theme-toggle" type="button" aria-label="Switch light/dark theme" onclick="setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light')"><svg class="moon" width="16" height="16" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M233.5 137.9a8 8 0 0 0-10-5.7A88 88 0 0 1 123.8 32.5a8 8 0 0 0-10-10A104.1 104.1 0 1 0 233.5 147.9a8 8 0 0 0 0-10Z"/></svg><svg class="sun" width="16" height="16" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M128 64a64 64 0 1 0 64 64 64.1 64.1 0 0 0-64-64Zm-8-24V16a8 8 0 0 1 16 0v24a8 8 0 0 1-16 0Zm0 200v-24a8 8 0 0 1 16 0v24a8 8 0 0 1-16 0ZM40 136H16a8 8 0 0 1 0-16h24a8 8 0 0 1 0 16Zm208-8a8 8 0 0 1-8 8h-24a8 8 0 0 1 0-16h24a8 8 0 0 1 8 8ZM58.3 69.7l-16-16a8 8 0 0 1 11.4-11.4l16 16a8 8 0 0 1-11.4 11.4Zm139.4 0a8 8 0 0 1 0-11.4l16-16a8 8 0 0 1 11.4 11.4l-16 16a8 8 0 0 1-11.4 0ZM69.7 186.3a8 8 0 0 1 0 11.4l-16 16a8 8 0 0 1-11.4-11.4l16-16a8 8 0 0 1 11.4 0Zm144 16a8 8 0 0 1-11.4 11.4l-16-16a8 8 0 0 1 11.4-11.4Z"/></svg></button></nav>
+</header>
+<div class="layout">
+<nav class="sidebar"><div class="nav-group"><span class="nav-title">Start</span><a href="index.html">Introduction</a><a href="getting-started.html">Getting started</a><a href="examples.html">Example</a><a href="how-it-works.html">How it works</a><a href="questions.html" aria-current="page">What Jev is asked</a></div><div class="nav-group"><span class="nav-title">Use</span><a href="steps.html">Writing Steps</a><a href="configuration.html">CLI and configuration</a><a href="ci.html">CI</a><a href="troubleshooting.html">Troubleshooting</a><a href="advanced.html">Advanced</a></div></nav>
+<main class="doc"><h1 id="what-jev-is-asked">What Jev is asked</h1>
+<p>Jev never writes code or decides a pass on its own: every request is a set of multiple-choice questions about the
+Step&#39;s words and the page, and code acts on the answers. This page lists every question and when it is asked.
+A replayed Step (from the cassette) asks nothing, except where noted.</p>
+<pre><code class="language-text">Step ──► Intent (once per Step, no page)
+          │
+          ├─ Action Step (Given/When) ──► per Turn: Turn ──► act ──► repeat until done
+          │                                  │ ├─ a field to fill ──► Value
+          │                                  │ ├─ a drag ──► Drop
+          │                                  │ ├─ Scenario has more lines, after an action ──► Owner
+          │                                  │ ├─ a browser dialog is open ──► Dialog
+          │                                  │ └─ blocked, and page requests failed ──► Failure
+          │
+          └─ Check (Then) ──► quotes no value, earlier Steps did ──► Recall
+                              Assess (each time the page changes) ──► code compares
+                                 └─ --judge-all, code cannot decide ──► Assess with evidence ──► code verifies
+</code></pre>
+<p>A page too large for one request is first cut into sections, and Jev picks the sections that matter for the Step
+(<strong>Sections</strong>). Over 255 candidates, a question is asked in batches and the likeliest of each batch are kept.</p>
+<table>
+<thead>
+<tr>
+<th>Request</th>
+<th>Questions</th>
+<th>Asked when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Intent</strong></td>
+<td>Which words are the quoted value; for an action: an attempt that may be refused, checkbox on/off, a browser navigation, a key press, clearing a field; for a check: must a list match exactly</td>
+<td>Once per Step, before the page is read. Stored in the cassette.</td>
+</tr>
+<tr>
+<td><strong>Turn</strong></td>
+<td>Which element to use next; how (click, type, select, press…); is every action of the Step done</td>
+<td>Each Turn of an Action Step, until done.</td>
+</tr>
+<tr>
+<td><strong>Value</strong></td>
+<td>Which of the Step&#39;s quoted values (or none) goes into this field</td>
+<td>A field is chosen, unless the Step quotes nothing to type (then the field is cleared).</td>
+</tr>
+<tr>
+<td><strong>Drop</strong></td>
+<td>Which element to drop the dragged one onto</td>
+<td>A drag.</td>
+</tr>
+<tr>
+<td><strong>Owner</strong></td>
+<td>Which line of the Scenario the next element serves</td>
+<td>After an action, in a Scenario of several lines: another line means this Step is over.</td>
+</tr>
+<tr>
+<td><strong>Dialog</strong></td>
+<td>Accept, dismiss, or which value to type in a prompt</td>
+<td>A browser dialog is open.</td>
+</tr>
+<tr>
+<td><strong>Failure</strong></td>
+<td>Which failed request (5xx, no response) was for what the Step needs</td>
+<td>An Action Step is blocked and requests failed. Never stored.</td>
+</tr>
+<tr>
+<td><strong>Recall</strong></td>
+<td>Which value from an earlier Step the check refers to</td>
+<td>A check quotes no value and earlier Steps did (&quot;the name should be the one I entered&quot;).</td>
+</tr>
+<tr>
+<td><strong>Assess</strong></td>
+<td>Kind of check (text, value, state, subjective); does it say &quot;not&quot;; do its words name an area; the subject element; the area; the required state</td>
+<td>A check, each time the page has changed. Code compares the page against the answers.</td>
+</tr>
+<tr>
+<td><strong>Assess, <code>--judged</code></strong></td>
+<td>The above, plus: does the page satisfy the check (yes/no with a probability)</td>
+<td>Only a subjective check uses the verdict. Never stored.</td>
+</tr>
+<tr>
+<td><strong>Assess, <code>--judge-all</code></strong></td>
+<td>The verdict, and the subject question becomes: which elements show what decides the check</td>
+<td>Only when code&#39;s own reading is <code>AMBIGUOUS</code> or <code>UNVERIFIABLE</code> (or evidence is still missing when the page is idle). Never stored.</td>
+</tr>
+</tbody></table>
+<h2 id="--judge-all-a-verdict-with-evidence"><code>--judge-all</code>: a verdict with evidence</h2>
+<p>Code reads a check first. When it cannot decide (a phrasing it has no rule for, like &quot;every row should show
+&quot;English&quot; in the Language column&quot;, or a state the page does not expose), Jev is asked for a verdict and for the
+elements that show it. The verdict stands only where code verifies it:</p>
+<ul>
+<li>A pass needs evidence: the elements Jev names (carrying 80% together) contain the quoted values, or are in the
+required state. Otherwise the check is <code>AMBIGUOUS</code>, never a pass.</li>
+<li>The fail of a &quot;should not appear&quot; check needs the value in the evidence.</li>
+<li>A fail saying a value is missing stands as Jev&#39;s: absence has no element to show.</li>
+</ul>
+<p>Results are <code>JUDGED_PASSED</code> / <code>JUDGED_FAILED</code>. On labelled cases (<code>scripts/bench-judged.ts</code>) the evidence check removes
+every confident wrong pass of Jev&#39;s bare verdict (10-16% on near misses and flipped states). The evidence question
+replaces the subject question, so the extra Assess request is the same size as a normal one (p50 0.2 s); it is made
+only for checks code cannot decide.</p>
+<div class="pager"><a class="prev" href="how-it-works.html"><span>Previous</span>How it works</a><a class="next" href="steps.html"><span>Next</span>Writing Steps</a></div></main>
+
+</div>
+</body>
+</html>

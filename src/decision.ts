@@ -175,6 +175,9 @@ export const STATES = {
  * How Jev resolved a check's meaning and references (issue #81): never whether it passes. Code evaluates the condition
  * on the page. Only an opted-in `--judged` check carries Jev's own verdict.
  */
+/** `true`: Jev judges subjective checks; `"all"`: every check, with evidence code verifies (ADR 0001). */
+export type Judged = boolean | "all";
+
 export interface Assessment {
   kind: Pick;
   negated: Pick; // NEGATED: a text or value check says it should not be shown
@@ -184,9 +187,8 @@ export interface Assessment {
   scoped?: Pick;
   state: Pick; // the control state the check names, used by `state` checks
   judged?: number; // P(step holds), asked only with --judged
-  /** ADR 0001 benchmark: the elements that decide the check, and one showing it does not hold (`assess(..., true)`). */
+  /** Asked instead of `subject` with `--judge-all` (ADR 0001): the elements that decide the check. */
   evidence?: Pick;
-  counter?: Pick;
 }
 
 export const AREA_PAGE = "page";
@@ -266,7 +268,7 @@ export interface Decider {
    */
   failure?(step: string, obs: Observation, failed: string[]): Promise<Pick>;
   /** Assertion steps, one request: what kind of check, negated or not, and which element or area. Code decides pass/fail. */
-  assess(step: string, obs: Observation, judged: boolean): Promise<Assessment>;
+  assess(step: string, obs: Observation, judged: Judged): Promise<Assessment>;
   /** Memory: which value from an earlier Step (`earlier`: value -> Step it came from) the check refers to, or "none". */
   recall(step: string, earlier: Record<string, string>): Promise<Pick>;
   /** The open browser dialog (`obs.dialog`): "accept", "dismiss", or for a prompt one of the Step's quoted values. */

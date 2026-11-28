@@ -844,3 +844,29 @@ test("Check: a subject that only wraps the one read (a button around its text) i
   );
   assert.notDeepEqual(verdict(split, more, { values: ["mock-model"] }).marginal, []);
 });
+
+test("Check --judge-all: Jev's verdict stands only where code verifies the evidence it names (ADR 0001)", () => {
+  const obs = parseSnapshot(
+    '- heading "Publications" [level=2] [ref=e1]\n- checkbox "Remember me" [checked] [ref=e2]\n- paragraph [ref=e3]: Draft',
+  );
+  const all = (judged: number, evidence: Record<string, number>, more: Partial<Assessment> = {}) =>
+    assessment({ judged, evidence: pick(evidence), ...more });
+  const run = (a: Assessment, values: string[]) => verdict(a, obs, { values });
+  // A near miss Jev passes: the evidence it names does not show the quoted value.
+  assert.equal(run(all(0.98, { e1: 1 }), ["Republications"]).outcome, "AMBIGUOUS");
+  assert.equal(run(all(0.98, { e1: 1 }), ["Publications"]).outcome, "JUDGED_PASSED");
+  // Evidence is the smallest top set holding 0.8: either element may show it.
+  assert.equal(run(all(0.9, { e3: 0.5, e1: 0.4, e2: 0.1 }), ["Publications"]).outcome, "JUDGED_PASSED");
+  assert.equal(run(all(0.9, { e1: 0.5, e3: 0.2, none: 0.3 }), ["Publications"]).outcome, "AMBIGUOUS");
+  // A fail saying a value is missing stands; a negated check's fail ("it is there") is verified.
+  assert.equal(run(all(0.05, { none: 1 }), ["Republications"]).outcome, "JUDGED_FAILED");
+  assert.equal(run(all(0.05, { e1: 1 }, { ...absence }), ["Publications"]).outcome, "JUDGED_FAILED");
+  assert.equal(run(all(0.05, { e1: 1 }, { ...absence }), ["Republications"]).outcome, "AMBIGUOUS");
+  assert.equal(run(all(0.95, { e1: 1 }, { ...absence }), ["Republications"]).outcome, "JUDGED_PASSED");
+  // A state is read from the evidence's flags.
+  const state = (s: string) => ({ kind: pick({ state: 1 }), state: pick({ [s]: 1 }) });
+  assert.equal(run(all(0.95, { e2: 1 }, state("checked")), []).outcome, "JUDGED_PASSED");
+  assert.equal(run(all(0.95, { e2: 1 }, state("unchecked")), []).outcome, "AMBIGUOUS");
+  // Unsure verdict: AMBIGUOUS, as for a fuzzy check.
+  assert.equal(run(all(0.6, { e1: 1 }), ["Publications"]).outcome, "AMBIGUOUS");
+});

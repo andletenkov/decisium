@@ -19,6 +19,7 @@ const NAV: [group: string, pages: [slug: string, title: string, source: string][
       ["getting-started", "Getting started", "docs/site/getting-started.md"],
       ["examples", "Example", ""],
       ["how-it-works", "How it works", "docs/site/how-it-works.md"],
+      ["questions", "What Jev is asked", "docs/site/questions.md"],
     ],
   ],
   [

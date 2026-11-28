@@ -60,7 +60,8 @@ Inputs take ISO values: `"2026-10-20"`, `"14:30"`. iframes and open shadow roots
 | An earlier value | `the campaign should appear in the calendar` (after quoting "Winter Sale") |
 
 States: disabled, enabled, checked, unchecked, expanded, collapsed, selected, pressed. A subjective check
-(`the article should be well written`) runs only with `--judged` and reports `JUDGED_PASSED` / `JUDGED_FAILED`.
+(`the article should be well written`) runs only with `--judged` and reports `JUDGED_PASSED` / `JUDGED_FAILED`. With `--judge-all`, any check code cannot
+read (`every row should show "English" in the Language column`) is judged by Jev, with evidence code verifies.
 
 Quoted text is found as whole words, in a value or on the page: "Status: Draft" shows "Draft". It cannot tell a
 negated value ("Not Scheduled" shows "Scheduled"): quote the whole value where the app can show either. Absence, a missing table row and "exactly these

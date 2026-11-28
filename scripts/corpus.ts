@@ -1,7 +1,7 @@
 // Runs every feature in examples/ against the live sites (live Jev, --record all) and writes one report:
 // scenarios passed, step outcomes, and every failure with its reason. Rerun after a fix to measure it.
 // Usage: node scripts/corpus.ts [filter]   (filter: substring of the feature file name)
-// Another folder: CORPUS_DIR=examples/heavy node scripts/corpus.ts
+// Another folder: CORPUS_DIR=examples/heavy node scripts/corpus.ts; other run flags: CORPUS_ARGS (default --record all)
 import { spawn } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -34,7 +34,9 @@ interface Result {
 
 function runFeature(file: string): Promise<Result> {
   return new Promise((resolve) => {
-    const child = spawn("node", ["src/cli.ts", "run", join(DIR, file), "--record", "all"], {
+    // CORPUS_ARGS replaces the default "--record all", e.g. CORPUS_ARGS="--record none --judge-all" (no cassette writes).
+    const args = process.env.CORPUS_ARGS?.split(" ") ?? ["--record", "all"];
+    const child = spawn("node", ["src/cli.ts", "run", join(DIR, file), ...args], {
       stdio: ["ignore", "pipe", "pipe"],
     });
     let out = "";

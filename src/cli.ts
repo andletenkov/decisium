@@ -23,17 +23,19 @@ const EXT = import.meta.url.slice(-3);
 
 const COMMANDS: Record<string, { synopsis: string; notes: string }> = {
   step: {
-    synopsis: 'decisium step "<step>" --url <url|file> [--headed] [--judged] [--strict] [-v] [--debug]',
+    synopsis: 'decisium step "<step>" --url <url|file> [--headed] [--judged | --judge-all] [--strict] [-v] [--debug]',
     notes: `--url: start URL or file.
 A Step run alone has no next Step to end at: it can go on to do what a next Step would (a feature run stops it there).
 --headed: show the browser.
 -v / --verbose prints every Observation and Jev answer; --debug shows stack traces.
 --judged lets Jev judge fuzzy checks; they report JUDGED_PASSED/JUDGED_FAILED, never PASSED.
+--judge-all lets Jev judge any check code cannot decide, with evidence code verifies (experimental, ADR 0001).
+--judge-all lets Jev judge any check code cannot decide, with evidence code verifies (experimental, ADR 0001).
 --strict: a barely-confident passing check fails as AMBIGUOUS.`,
   },
   run: {
     synopsis:
-      "decisium run <file.feature[:line]>... [--url <url|file>] [--headed] [--judged] [--strict] [--record <mode>]\n                [--parallel <n|auto>] [--report-dir <dir>]\n                [--confidence-target <p>] [--confidence-answer <p>] [--check-timeout <ms>] [--action-timeout <ms>]\n                [--interaction-timeout <ms>] [--max-turns <n>] [--format <name[:path]>] [--import <file>] [-p <profile>] [--no-agent-report] [-v] [--debug]",
+      "decisium run <file.feature[:line]>... [--url <url|file>] [--headed] [--judged | --judge-all] [--strict] [--record <mode>]\n                [--parallel <n|auto>] [--report-dir <dir>]\n                [--confidence-target <p>] [--confidence-answer <p>] [--check-timeout <ms>] [--action-timeout <ms>]\n                [--interaction-timeout <ms>] [--max-turns <n>] [--format <name[:path]>] [--import <file>] [-p <profile>] [--no-agent-report] [-v] [--debug]",
     notes: `The start URL comes from --url or an @url:<url> tag (scenario tags override feature tags). file.feature:line runs only
 the scenario (or Examples row) at that line.
 --record (run only): what each Step resolved to (element role, name, container, position; values) is recorded in
@@ -49,7 +51,7 @@ Configuration is cucumber-js's: run loads your cucumber.{js,mjs,cjs,json,yaml} (
   write to stdout: one configured without a path takes it, else Decisium's console output does.
 --import: your own cucumber step definitions or hooks. A line one of them matches runs it, not Jev; the World gives them
   this.page (the current tab) and this.context (Playwright). See andletenkov.github.io/decisium/advanced.html#client-steps.
-Options in the configuration: worldParameters: { decisium: { url, record, headed, judged, strict, verbose, debug,
+Options in the configuration: worldParameters: { decisium: { url, record, headed, judged, judgeAll, strict, verbose, debug,
   agentReport, reportDir, confidence: { target, answer }, checkTimeout, actionTimeout, interactionTimeout, maxTurns } }; flags and DECISIUM_*
   env (DECISIUM_URL, DECISIUM_RECORD, DECISIUM_STRICT=1, DECISIUM_MAX_TURNS, ...) override them.
 --provider <typesafe|openrouter>: decision provider (default typesafe).
@@ -132,6 +134,7 @@ async function main(): Promise<number> {
       url: { type: "string" },
       headed: { type: "boolean" },
       judged: { type: "boolean" },
+      "judge-all": { type: "boolean" },
       strict: { type: "boolean" },
       "agent-report": { type: "boolean" },
       record: { type: "string" },
@@ -227,6 +230,7 @@ async function main(): Promise<number> {
     RECORD: values.record,
     HEADED: flag(values.headed),
     JUDGED: flag(values.judged),
+    JUDGE_ALL: flag(values["judge-all"]),
     STRICT: flag(values.strict),
     NO_AGENT_REPORT: flag(values["agent-report"] === undefined ? undefined : !values["agent-report"]),
     VERBOSE: flag(values.verbose),
@@ -345,7 +349,10 @@ async function main(): Promise<number> {
   }
   // Each CLI run has a new ID; workers inherit the same ID.
   env.DECISIUM_RUN_ID = newRunId();
-  if (!env[credentialName(settings.provider)] && (cmd === "step" || record !== "none" || env.DECISIUM_JUDGED === "1")) {
+  if (
+    !env[credentialName(settings.provider)] &&
+    (cmd === "step" || record !== "none" || env.DECISIUM_JUDGED === "1" || env.DECISIUM_JUDGE_ALL === "1")
+  ) {
     console.error(missingCredential(settings.provider));
     return 2;
   }

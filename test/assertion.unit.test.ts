@@ -62,7 +62,7 @@ function model(before = "missing", always = false) {
     assessed: 0,
     async assess(_step, obs, judged): Promise<Assessment> {
       d.assessed++;
-      asked.judged ||= judged;
+      asked.judged ||= !!judged;
       const table = obs.areas.find((e) => e.role === "table");
       return {
         kind: sure("presence"),
@@ -252,4 +252,42 @@ test("Jev: a check's request asks for its meaning and references, a verdict only
     if (key === undefined) delete process.env.TYPESAFE_API_KEY;
     else process.env.TYPESAFE_API_KEY = key;
   }
+});
+
+test("runAssertion --judge-all: code decides first; Jev judges, with verified evidence, only what code cannot", async () => {
+  const page = list("Autumn Sale");
+  const asked: unknown[] = [];
+  const d = model();
+  d.assess = async (_step, _obs, judged): Promise<Assessment> => {
+    asked.push(judged);
+    // Code reads "every row" as a fuzzy check (UNVERIFIABLE); with "all", Jev names the cell that shows the value.
+    return judged === "all"
+      ? { ...(await model().assess("", page, false)), negated: sure("no"), judged: 0.95, evidence: sure("c0") }
+      : { kind: sure("fuzzy"), negated: sure("no"), subject: sure("none"), area: sure("e4"), state: sure("disabled") };
+  };
+  const all = (step: string) => runAssertion(step, screens(page), d, () => {}, "all");
+  assert.equal((await all(`every row should show "Autumn Sale"`)).outcome, "JUDGED_PASSED");
+  assert.deepEqual(asked, [false, "all"]);
+  // Jev's yes, but its evidence lacks the value: not a pass.
+  assert.equal((await all(`every row should show "Spring Sale"`)).outcome, "AMBIGUOUS");
+  // A check code decides never asks the judged question.
+  const m = model();
+  assert.equal((await runAssertion(ABSENT, screens(page), m, () => {}, "all")).outcome, "PASSED");
+  assert.equal(m.asked.judged, false);
+  assert.equal(m.assessed, 1);
+});
+
+test("runAssertion --judge-all: evidence still missing once the page is idle is judged, not while it may change", async () => {
+  const d = model();
+  const asked: unknown[] = [];
+  const assess = d.assess;
+  d.assess = async (step, obs, judged) => {
+    asked.push(judged);
+    const a = await assess(step, obs, false);
+    return judged === "all" ? { ...a, judged: 0.95, evidence: sure("e3") } : a;
+  };
+  // The area stays missing (PENDING) through the screens; Jev is asked to judge only at the end.
+  const r = await runAssertion(ABSENT, screens(loading, loading), d, () => {}, "all");
+  assert.equal(r.outcome, "JUDGED_PASSED");
+  assert.deepEqual(asked, [false, "all"]);
 });
