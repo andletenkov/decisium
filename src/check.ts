@@ -348,12 +348,11 @@ const isHeader = (row: Element) => !!row.cells?.length && row.cells.every((c) =>
 /** The header row of `row`'s table. */
 const headerOf = (row: Element, obs: Observation) =>
   obs.areas.find((h) => h.role === "row" && isHeader(h) && tableOf(h) === tableOf(row));
-/** The column header over a cell (or the header itself), and the column's index. */
-function columnHeader(el: Element, obs: Observation): [Element, number] | undefined {
+/** The column header over a cell (or the header itself). */
+function columnHeader(el: Element, obs: Observation): Element | undefined {
   const row = el.parent;
   const i = row?.cells?.indexOf(el) ?? -1;
-  const header = row && i >= 0 ? (isHeader(row) ? row : headerOf(row, obs))?.cells?.[i] : undefined;
-  return header && [header, i];
+  return row && i >= 0 ? (isHeader(row) ? row : headerOf(row, obs))?.cells?.[i] : undefined;
 }
 
 /** Column of `name` among the header's: same text, else the header containing it (a sort arrow, "Quantity ▲"). */
@@ -497,7 +496,7 @@ function byColumn(p: Pick, obs: Observation): { subject: Pick; columns: Map<stri
   const of = new Map(
     subjects.flatMap((ref) => {
       const el = obs.readable.find((e) => e.ref === ref);
-      const header = el && columnHeader(el, obs)?.[0];
+      const header = el && columnHeader(el, obs);
       return header ? [[ref, header] as const] : [];
     }),
   );
@@ -527,10 +526,10 @@ function columnOf(header: Element, obs: Observation, value: string, expected: bo
     .map((r) => cellText(r.cells![i]));
   const column = `the ${cellText(header)} column`;
   const loading = incomplete(table, obs);
-  const odd = texts.find((t) => containsValue(t, value) !== expected);
-  if (!odd && loading) return { unknown: "PENDING", reason: `${column} matches, but ${loading}` };
+  const odd = texts.find((t) => containsValue(t, value) !== expected); // "" is a blank cell, not "none"
+  if (odd === undefined && loading) return { unknown: "PENDING", reason: `${column} matches, but ${loading}` };
   return {
-    holds: expected ? !odd : !!odd,
+    holds: (odd === undefined) === expected,
     fails: `expected ${expected ? "" : "anything but "}"${value}", but ${column} shows "${odd ?? texts[0]}"`,
   };
 }

@@ -862,6 +862,8 @@ ${langs.map((l, i) => `  - row [ref=r${i + 1}]:\n    - gridcell [ref=n${i}]: P${
     [mixed.outcome, mixed.reason],
     ["ASSERTION_FAILED", `expected "English", but the Language ▲ column shows "French"`],
   );
+  // A blank cell does not show the value.
+  assert.equal(read({ subject: split }, "English", "").outcome, "ASSERTION_FAILED");
   // "should not show": disproved by any one cell.
   assert.equal(read({ ...not, subject: split }, "French", "English").outcome, "ASSERTION_FAILED");
   assert.equal(read({ ...not, subject: split }, "French", "German").outcome, "PASSED");
