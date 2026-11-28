@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { containsValue, STATE_FLAG } from "../src/check.ts";
 import type { STATES } from "../src/decision.ts";
 import { choice } from "../src/decision-provider.ts";
-import { JevDecider, MODEL, narrow, reduceUi } from "../src/jev.ts";
+import { JevDecider, jevUsage, MODEL, narrow, reduceUi } from "../src/jev.ts";
 import { assertableText, type Element, parseSnapshot, withPage } from "../src/observation.ts";
 import { createProvider } from "../src/providers.ts";
 
@@ -292,6 +292,12 @@ type Cached = {
   plainMs: number;
   evidenceMs: number;
   evidenceTokens: number;
+  /** The evidence questions asked inside the assess request (one request), timed against assess today, paired. */
+  inline?: Cached["a"] & { evidence: Pick; counter: Pick };
+  inlineMs?: number;
+  inlineTokens?: number;
+  pairedPlainMs?: number;
+  pairedPlainTokens?: number;
 };
 const cache: Record<string, Cached> = existsSync(CACHE) ? JSON.parse(readFileSync(CACHE, "utf8")) : {};
 const results: (Case & Cached)[] = [];
@@ -305,6 +311,32 @@ await Promise.all(
     while (next < cases.length) {
       const c = cases[next++];
       const key = `${MODEL}|${c.at}|${c.step}|${c.ui.length}|${c.set}`;
+      if (cache[key] && !cache[key].inline)
+        try {
+          // Paired, in alternating order (a warm cache favours the second call); tokens exact at --concurrency 1.
+          const run = async (evidence: boolean) => {
+            const before = { ...jevUsage };
+            const [a, t] = await ms(() => jev.assess(c.step, page(c.ui), evidence, evidence));
+            return {
+              a,
+              t,
+              tokens: jevUsage.inputTokens + jevUsage.outputTokens - before.inputTokens - before.outputTokens,
+            };
+          };
+          const first = next % 2 === 0;
+          const x = await run(first);
+          const y = await run(!first);
+          const [inl, plain] = first ? [x, y] : [y, x];
+          Object.assign(cache[key], {
+            inline: { ...(inl.a as unknown as Cached["a"]), judged: inl.a.judged },
+            inlineMs: inl.t,
+            inlineTokens: inl.tokens,
+            pairedPlainMs: plain.t,
+            pairedPlainTokens: plain.tokens,
+          });
+        } catch (err) {
+          console.error(`skip inline ${c.at} "${c.step}": ${(err as Error).message}`);
+        }
       if (!cache[key])
         try {
           const [a, assessMs] = await ms(() => jev.assess(c.step, page(c.ui), true));
@@ -336,6 +368,9 @@ function bare(r: Case & Cached): Outcome {
   const p = r.a.judged ?? 0.5;
   return p >= T ? "pass" : 1 - p >= T ? "fail" : "ambiguous";
 }
+/** A case read from the one-request answers. */
+const inline = (r: Case & Cached): Case & Cached =>
+  r.inline ? { ...r, a: r.inline, evidence: r.inline.evidence, counter: r.inline.counter } : r;
 /** The rule under test. Returns the outcome and why. */
 function judged(r: Case & Cached): [Outcome, string] {
   const verdict = bare(r);
@@ -389,8 +424,8 @@ const lines = [
   "",
   `Checks from \`runs/*/trace.jsonl\` under \`${AT}\`. Right: pass when it holds, fail when not. Wrong: the opposite.`,
   "",
-  "| set | n | bare: right | bare: ambiguous | bare: wrong | evidence: right | evidence: ambiguous | evidence: wrong |",
-  "|---|---|---|---|---|---|---|---|",
+  "| set | n | bare: right / ambiguous / wrong | separate request: right / ambiguous / wrong | inside assess: right / ambiguous / wrong |",
+  "|---|---|---|---|---|",
 ];
 const misses: string[] = [];
 for (const set of SETS) {
@@ -398,15 +433,16 @@ for (const set of SETS) {
   if (!rs.length) continue;
   const score = (o: Outcome, holds: boolean) =>
     o === "ambiguous" ? "ambiguous" : (o === "pass") === holds ? "right" : "wrong";
-  const pc = (k: number) => `${k} (${Math.round((100 * k) / rs.length)}%)`;
+  const pc = (k: number) => `${Math.round((100 * k) / rs.length)}%`;
   const count = (f: (r: Case & Cached) => Outcome, s: string) =>
     pc(rs.filter((r) => score(f(r), r.holds) === s).length);
   const ev = (r: Case & Cached) => judged(r)[0];
-  lines.push(
-    `| ${set} | ${rs.length} | ${count(bare, "right")} | ${count(bare, "ambiguous")} | ${count(bare, "wrong")} | ${count(ev, "right")} | ${count(ev, "ambiguous")} | ${count(ev, "wrong")} |`,
-  );
+  const inl = (r: Case & Cached) => judged(inline(r))[0];
+  const three = (f: (r: Case & Cached) => Outcome) =>
+    ["right", "ambiguous", "wrong"].map((x) => count(f, x)).join(" / ");
+  lines.push(`| ${set} | ${rs.length} | ${three(bare)} | ${three(ev)} | ${three(inl)} |`);
   for (const r of rs) {
-    const [o, why] = judged(r);
+    const [o, why] = judged(inline(r));
     if (score(o, r.holds) !== "right")
       misses.push(`- ${set}, ${score(o, r.holds)}: ${r.at} "${r.step}" (${why.slice(0, 160)})`);
   }
@@ -425,9 +461,11 @@ const s = (x: number) => `${(x / 1000).toFixed(2)} s`;
 const col = (f: (r: Cached) => number) => results.map(f);
 const added = col((r) => r.assessMs - r.plainMs + r.evidenceMs);
 const step = pct(live, 50) * 1000;
+const paired = results.filter((r) => r.inlineMs !== undefined);
+const inlineAdded = paired.map((r) => r.inlineMs! - r.pairedPlainMs!);
 lines.push(
   "",
-  `Not right with evidence (${misses.length}):`,
+  `Not right, evidence inside assess (${misses.length}):`,
   "",
   ...misses,
   "",
@@ -469,6 +507,48 @@ lines.push(
     ),
   )} |`,
   `| added in total | ${s(pct(added, 50))} | ${s(pct(added, 90))} |`,
+  "",
+  `Evidence inside the assess request, paired with assess today on the same case (n = ${paired.length}):`,
+  "",
+  "| | p50 | p90 |",
+  "|---|---|---|",
+  `| assess today | ${s(
+    pct(
+      paired.map((r) => r.pairedPlainMs!),
+      50,
+    ),
+  )} | ${s(
+    pct(
+      paired.map((r) => r.pairedPlainMs!),
+      90,
+    ),
+  )} |`,
+  `| assess + verdict + evidence | ${s(
+    pct(
+      paired.map((r) => r.inlineMs!),
+      50,
+    ),
+  )} | ${s(
+    pct(
+      paired.map((r) => r.inlineMs!),
+      90,
+    ),
+  )} |`,
+  `| added (paired difference) | ${s(pct(inlineAdded, 50))} | ${s(pct(inlineAdded, 90))} |`,
+  `| tokens today -> with evidence | ${pct(
+    paired.map((r) => r.pairedPlainTokens!),
+    50,
+  )} -> ${pct(
+    paired.map((r) => r.inlineTokens!),
+    50,
+  )} | ${pct(
+    paired.map((r) => r.pairedPlainTokens!),
+    90,
+  )} -> ${pct(
+    paired.map((r) => r.inlineTokens!),
+    90,
+  )} |`,
+  `| added / median live check Step | +${Math.round((100 * pct(inlineAdded, 50)) / step)}% | +${Math.round((100 * pct(inlineAdded, 90)) / step)}% |`,
   "",
   `- Median live check Step (${live.length} from runs/): ${s(step)}; added at p50: +${Math.round((100 * pct(added, 50)) / step)}%, at p90: +${Math.round((100 * pct(added, 90)) / step)}%`,
   `- Evidence request tokens: p50 ${pct(

@@ -184,6 +184,9 @@ export interface Assessment {
   scoped?: Pick;
   state: Pick; // the control state the check names, used by `state` checks
   judged?: number; // P(step holds), asked only with --judged
+  /** ADR 0001 benchmark: the elements that decide the check, and one showing it does not hold (`assess(..., true)`). */
+  evidence?: Pick;
+  counter?: Pick;
 }
 
 export const AREA_PAGE = "page";

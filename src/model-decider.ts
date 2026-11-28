@@ -438,7 +438,7 @@ export class ModelDecider implements Decider {
     return Object.fromEntries(Object.entries(out).filter(([, x]) => x !== undefined)) as Intent;
   }
 
-  async assess(step: string, obs: Observation, judged: boolean): Promise<Assessment> {
+  async assess(step: string, obs: Observation, judged: boolean, evidence = false): Promise<Assessment> {
     const state = { check: step, ui: await this.#ui(obs, "check", step) };
     const subjectQ = "Which element in `ui` is the one `check` is about, regardless of whether the check passes?";
     const areaQ =
@@ -473,9 +473,19 @@ export class ModelDecider implements Decider {
         area: choice(areaQ, areas),
         // A verdict on the whole check: asked only for an opted-in --judged check (issue #81), never to decide another.
         ...(judged ? { satisfied: noul("Does `ui` satisfy `check`?") } : {}),
+        // ADR 0001 benchmark only: the same candidates as the subject, so the request stays one.
+        ...(evidence
+          ? {
+              evidence: choice(
+                "Which element in `ui` shows the text, value or state that decides whether `check` holds, regardless of whether it does?",
+                subjects,
+              ),
+              counter: choice("Which element in `ui` shows that `check` does NOT hold?", subjects),
+            }
+          : {}),
       },
     });
-    const a = res.answers as typeof res.answers & { satisfied?: { noul: number } };
+    const a = res.answers as typeof res.answers & { satisfied?: { noul: number }; evidence?: Pick; counter?: Pick };
     return {
       kind: a.kind,
       negated: a.negated,
@@ -484,6 +494,7 @@ export class ModelDecider implements Decider {
       scoped: a.scoped,
       state: a.state,
       judged: judged ? a.satisfied?.noul : undefined,
+      ...(evidence ? { evidence: a.evidence, counter: a.counter } : {}),
     };
   }
 }
