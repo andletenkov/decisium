@@ -238,15 +238,22 @@ export async function runAssertion(
     obs = await rt.observe();
   }
 
-  /** The Step's outcome. Evidence still missing at the end (PENDING): --judge-all lets Jev judge it now. */
+  /**
+   * The Step's outcome. Evidence still missing at the end (PENDING): --judge-all lets Jev judge it now, through
+   * settled() like every look. That request is the one asked after `checkTimeout` (which bounds waiting for the page);
+   * it is bounded by `decisionTimeout` like any request.
+   */
   async function last(v: Verdict, marginal = true) {
     if (judged === "all" && v.outcome === "PENDING") {
-      const j = await check(obs, true);
+      let j: Verdict;
+      [obs, j] = await settled(rt, obs, (o) => check(o, true));
       for (const line of j.details.slice(v.details.length)) log(line);
       v = j;
     }
     const outcome = v.outcome === "PENDING" ? "UNVERIFIABLE" : v.outcome;
-    return end(outcome, v.reason, marginal ? v.marginal : undefined);
+    const reason =
+      outcome === "UNVERIFIABLE" && !v.reason?.endsWith(recallNote) ? `${v.reason ?? ""}${recallNote}` : v.reason;
+    return end(outcome, reason, marginal ? v.marginal : undefined);
   }
 
   /** `ended`: no more page changes to wait for, so evidence still missing (PENDING) is judged too. */
@@ -258,7 +265,9 @@ export async function runAssertion(
     const expectation = { values, table, list, exact, recall };
     let v = checkVerdict(assessed.a, obs, expectation);
     decider.read?.(v.reads ?? []);
-    if (judged === "all" && (["AMBIGUOUS", "UNVERIFIABLE"].includes(v.outcome) || (ended && v.outcome === "PENDING"))) {
+    // A table check is matched row by row by code only: it is never judged.
+    const undecided = ["AMBIGUOUS", "UNVERIFIABLE"].includes(v.outcome) || (ended && v.outcome === "PENDING");
+    if (judged === "all" && !table && undecided) {
       assessed.all ??= await decider.assess(said, obs, "all");
       const j = checkVerdict(assessed.all, obs, expectation);
       v = {

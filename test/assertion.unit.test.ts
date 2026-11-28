@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
 import { Cassette, UiChanged } from "../src/cassette.ts";
-import type { Assessment, Decider, Pick } from "../src/decision.ts";
+import { type Assessment, type Decider, type Pick, Unsettled } from "../src/decision.ts";
 import { parseSnapshot, type Observation } from "../src/observation.ts";
 import { runAssertion, type Runtime } from "../src/runner.ts";
 
@@ -246,7 +246,7 @@ test("Jev: a check's request asks for its meaning and references, a verdict only
       "state",
       "area",
     ]);
-    assert.equal((await jev.assess("the form looks complete", obs, true)).judged, 0.9);
+    assert.equal((await jev.assess("the form looks complete", obs, "fuzzy")).judged, 0.9);
     assert.ok("satisfied" in requests.at(-1)!.questions);
   } finally {
     if (key === undefined) delete process.env.TYPESAFE_API_KEY;
@@ -286,8 +286,36 @@ test("runAssertion --judge-all: evidence still missing once the page is idle is 
     const a = await assess(step, obs, false);
     return judged === "all" ? { ...a, judged: 0.95, evidence: sure("e3") } : a;
   };
-  // The area stays missing (PENDING) through the screens; Jev is asked to judge only at the end.
-  const r = await runAssertion(ABSENT, screens(loading, loading), d, () => {}, "all");
+  // The area stays missing (PENDING) through the screens; Jev is asked to judge only at the end. A replay that needs a
+  // settled page (Unsettled) settles and asks again, as every look does.
+  let unsettled = true;
+  const plain = d.assess;
+  d.assess = async (step, obs, judged) => {
+    if (judged === "all" && unsettled) {
+      unsettled = false;
+      throw new Unsettled();
+    }
+    return plain(step, obs, judged);
+  };
+  let settles = 0;
+  const rt = { ...screens(loading, loading), settle: async () => void settles++ };
+  const r = await runAssertion(ABSENT, rt, d, () => {}, "all");
   assert.equal(r.outcome, "JUDGED_PASSED");
+  assert.equal(settles, 1);
   assert.deepEqual(asked, [false, "all"]);
+  // A table check is matched by code only: never judged.
+  asked.length = 0;
+  const table = await runAssertion(
+    "the list should show",
+    screens(loading),
+    d,
+    () => {},
+    "all",
+    {},
+    {
+      table: [["Name"], ["Spring Sale"]],
+    },
+  );
+  assert.equal(asked.includes("all"), false);
+  assert.notEqual(table.outcome, "JUDGED_PASSED");
 });

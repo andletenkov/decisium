@@ -28,7 +28,7 @@ Here Jev picks the textbox "What needs to be done?" and "type"; code types "Buy 
 <div class="flow">
 <div class="node code"><span class="actor code">Code</span>Reads the page</div>
 <div class="arrow">→</div>
-<div class="node jev"><span class="actor jev">Jev</span>Says what the check means: "text shown", "in the todo list"</div>
+<div class="node jev"><span class="actor jev">Jev</span>Says what the check means: what kind (text, value, state), "not" or not, which element or area</div>
 <div class="arrow">→</div>
 <div class="node code"><span class="actor code">Code</span>Looks for "Buy milk" in that list</div>
 <div class="arrow">→</div>
@@ -74,7 +74,7 @@ With `--judged`, Jev decides subjective checks (`the article should be well writ
 decides checks code cannot read, such as `every row should show "English" in the Language column`:
 
 <div class="flow">
-<div class="node code"><span class="actor code">Code</span>Can't decide the check</div>
+<div class="node code"><span class="actor code">Code</span>Can't decide the check, or what it needs never appeared</div>
 <div class="arrow">→</div>
 <div class="node jev"><span class="actor jev">Jev</span>Says pass or fail, and which elements show it</div>
 <div class="arrow">→</div>
@@ -82,3 +82,7 @@ decides checks code cannot read, such as `every row should show "English" in the
 <div class="arrow">→</div>
 <div class="node result">JUDGED_PASSED, JUDGED_FAILED, or AMBIGUOUS if they don't</div>
 </div>
+
+Code verifies what can be seen: a quoted value in those elements, a control's state, a "should not appear" value
+nowhere on the page. A fail saying a value is missing, and a subjective check, rest on Jev's answer. Tables are never
+judged. This costs a second request, only for the checks code cannot decide (about 7% in real runs).

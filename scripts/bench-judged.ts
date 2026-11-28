@@ -1,5 +1,6 @@
 // Benchmark for ADR 0001 (--judge-all): Jev judges every check, and code verifies the evidence it names
-// (check.ts judgedCheck). The evidence question replaces the subject question, so the assess request keeps its size.
+// (check.ts judgedCheck). The evidence question replaces the subject question, so the judged request is the size of a
+// normal one; as shipped it is a second request, made only for a check code cannot decide.
 // Per case, outcomes from the real check.ts verdict():
 //   today:          assess as today, code compares (no --judged);
 //   bare verdict:   Jev's verdict alone (p >= 0.8 pass / fail, else AMBIGUOUS);
@@ -12,7 +13,9 @@
 //   state holds / flipped: a state check as written; the page with its subject's state flag flipped
 //   every / every but one, none / none but one: a table column made uniform (or made free of a value) in the snapshot,
 //                          then one row (the last, the one a skimming reader misses) changed back
-// Time and tokens: assess today against assess with --judge-all, paired per case, in alternating order.
+// Cost as shipped: the second request (time, tokens) on the cases that fall back, how often they do here, and how often
+// a check Step of a real run (runs/*/trace.jsonl) ends where code cannot decide (AMBIGUOUS, UNVERIFIABLE): the rate at
+// which a run would ask it.
 // Usage: node --env-file=.env scripts/bench-judged.ts [--at examples/] [--concurrency 1]
 // Answers are cached in runs/bench-judged/cache.json (delete it to re-measure). Tokens are exact at --concurrency 1.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -328,8 +331,8 @@ for (const set of SETS) {
     `| ${set} | ${rs.length} | ${three(today)} | ${three(bare)} | ${three((r) => outcome(judgeAll(r).outcome))} | ${three(fallback)} |`,
   );
   for (const r of rs) {
-    const v = judgeAll(r);
-    const sc = score(outcome(v.outcome), r.holds);
+    const sc = score(fallback(r), r.holds);
+    const v = today(r) === "ambiguous" ? judgeAll(r) : verdict(r.today.a, page(r.ui), expectation(r));
     if (sc !== "right") misses.push(`- ${set}, ${sc}: ${r.at} "${r.step}" (${(v.reason ?? "").slice(0, 160)})`);
   }
 }
@@ -346,44 +349,64 @@ for (const r of readdirSync("runs")) {
 const s = (x: number) => `${(x / 1000).toFixed(2)} s`;
 const step = pct(live, 50) * 1000;
 const row = (name: string, xs: number[], f = s) => `| ${name} | ${f(pct(xs, 50))} | ${f(pct(xs, 90))} |`;
-const added = results.map((r) => r.all.ms - r.today.ms);
+// As shipped, Jev is asked the second request only where code cannot decide.
+const fell = results.filter((r) => today(r) === "ambiguous");
+const undecided = new Set(["AMBIGUOUS", "UNVERIFIABLE"]);
+let checks = 0;
+let open = 0;
+for (const r of readdirSync("runs")) {
+  const p = join("runs", r, "trace.jsonl");
+  if (!existsSync(p)) continue;
+  for (const line of readFileSync(p, "utf8").split("\n"))
+    if (line.includes('"kind":"assertion"')) {
+      const e = JSON.parse(line);
+      if (e.type !== "step") continue;
+      checks++;
+      if (undecided.has(e.outcome)) open++;
+    }
+}
+const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
+const perStep = (open / checks) * mean(fell.map((r) => r.all.ms));
 lines.push(
   "",
-  `Not right when Jev judges all (${misses.length}):`,
+  `Not right with --judge-all as shipped (${misses.length}):`,
   "",
   ...misses,
   "",
-  `## Time and tokens per check, paired (n = ${results.length})`,
+  "## Cost as shipped",
   "",
-  "| | p50 | p90 |",
+  `The judged request is made only when code cannot decide: ${fell.length} of ${results.length} cases here (the near-miss and synthetic sets are built to be hard), and ${open} of ${checks} check Steps (${((100 * open) / checks).toFixed(1)}%) in real runs (runs/*/trace.jsonl).`,
+  "",
+  `| per check that falls back (n = ${fell.length}) | p50 | p90 |`,
   "|---|---|---|",
   row(
-    "assess today",
-    results.map((r) => r.today.ms),
+    "first request (assess today)",
+    fell.map((r) => r.today.ms),
   ),
   row(
-    "assess --judge-all",
-    results.map((r) => r.all.ms),
+    "added: the judged request",
+    fell.map((r) => r.all.ms),
   ),
-  row("added (paired difference)", added),
   row(
-    "tokens today",
-    results.map((r) => r.today.tokens),
+    "tokens, first request",
+    fell.map((r) => r.today.tokens),
     String,
   ),
   row(
-    "tokens --judge-all",
-    results.map((r) => r.all.tokens),
-    String,
-  ),
-  row(
-    "tokens added (paired)",
-    results.map((r) => r.all.tokens - r.today.tokens),
+    "tokens added",
+    fell.map((r) => r.all.tokens),
     String,
   ),
   "",
-  `- Median live check Step (${live.length} from runs/): ${s(step)}; added at p50 +${Math.round((100 * pct(added, 50)) / step)}%, p90 +${Math.round((100 * pct(added, 90)) / step)}%`,
-  "- Replay: a judged verdict is never stored, so --judge-all asks on every run, cassette or not.",
+  `- Median live check Step (${live.length} from runs/): ${s(step)}. A check that falls back takes +${Math.round(
+    (100 *
+      pct(
+        fell.map((r) => r.all.ms),
+        50,
+      )) /
+      step,
+  )}% at p50; averaged over all check Steps at the real-run rate: +${s(perStep)} (+${Math.round((100 * perStep) / step)}%).`,
+  "- Replay: a judged verdict is never stored, so a check that falls back asks it on every run, cassette or not.",
 );
 writeFileSync(join(OUT, "report.md"), `${lines.join("\n")}\n`);
 console.log(lines.join("\n"));

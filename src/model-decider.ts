@@ -441,8 +441,8 @@ export class ModelDecider implements Decider {
 
   async assess(step: string, obs: Observation, judged: Judged): Promise<Assessment> {
     const state = { check: step, ui: await this.#ui(obs, "check", step) };
-    // --judge-all (ADR 0001): the subject question becomes the evidence question, same candidates, so no request or
-    // question is added; code verifies what the evidence shows (check.ts judgedCheck).
+    // "all" (ADR 0001): the subject question becomes the evidence question over the same candidates, so this request is
+    // the size of a normal one; the runner sends it as a second request, only for a check code cannot decide.
     const all = judged === "all";
     const subjectQ = all
       ? "Which element in `ui` shows the text, value or state that decides whether `check` holds, regardless of whether it does?"

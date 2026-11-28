@@ -43,7 +43,7 @@ document.addEventListener("click", e => { const a = e.target.closest("a[href]");
 <div class="flow">
 <div class="node code"><span class="actor code">Code</span>Reads the page</div>
 <div class="arrow">→</div>
-<div class="node jev"><span class="actor jev">Jev</span>Says what the check means: "text shown", "in the todo list"</div>
+<div class="node jev"><span class="actor jev">Jev</span>Says what the check means: what kind (text, value, state), "not" or not, which element or area</div>
 <div class="arrow">→</div>
 <div class="node code"><span class="actor code">Code</span>Looks for "Buy milk" in that list</div>
 <div class="arrow">→</div>
@@ -115,14 +115,16 @@ document.addEventListener("click", e => { const a = e.target.closest("a[href]");
 <p>With <code>--judged</code>, Jev decides subjective checks (<code>the article should be well written</code>). With <code>--judge-all</code>, Jev also
 decides checks code cannot read, such as <code>every row should show &quot;English&quot; in the Language column</code>:</p>
 <div class="flow">
-<div class="node code"><span class="actor code">Code</span>Can't decide the check</div>
+<div class="node code"><span class="actor code">Code</span>Can't decide the check, or what it needs never appeared</div>
 <div class="arrow">→</div>
 <div class="node jev"><span class="actor jev">Jev</span>Says pass or fail, and which elements show it</div>
 <div class="arrow">→</div>
 <div class="node code"><span class="actor code">Code</span>Checks those elements really show it</div>
 <div class="arrow">→</div>
 <div class="node result">JUDGED_PASSED, JUDGED_FAILED, or AMBIGUOUS if they don't</div>
-</div>
+</div><p>Code verifies what can be seen: a quoted value in those elements, a control&#39;s state, a &quot;should not appear&quot; value
+nowhere on the page. A fail saying a value is missing, and a subjective check, rest on Jev&#39;s answer. Tables are never
+judged. This costs a second request, only for the checks code cannot decide (about 7% in real runs).</p>
 <div class="pager"><a class="prev" href="examples.html"><span>Previous</span>Example</a><a class="next" href="steps.html"><span>Next</span>Writing Steps</a></div></main>
 <aside class="toc"><span class="nav-title">On this page</span><a class="l2" href="#an-action-step">An action Step</a><a class="l2" href="#a-check-step">A check Step</a><a class="l2" href="#not-sure-no-guess">Not sure? No guess</a><a class="l2" href="#the-second-run">The second run</a><a class="l2" href="#other-questions-only-when-needed">Other questions, only when needed</a><a class="l2" href="#letting-jev-judge">Letting Jev judge</a></aside>
 </div>

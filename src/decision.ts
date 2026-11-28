@@ -175,19 +175,22 @@ export const STATES = {
  * How Jev resolved a check's meaning and references (issue #81): never whether it passes. Code evaluates the condition
  * on the page. Only an opted-in `--judged` check carries Jev's own verdict.
  */
-/** `true`: Jev judges subjective checks; `"all"`: every check, with evidence code verifies (ADR 0001). */
-export type Judged = boolean | "all";
+/**
+ * What Jev may judge: nothing; `"fuzzy"` (--judged) subjective checks; `"all"` (--judge-all) also any check code cannot
+ * decide, with evidence code verifies (ADR 0001). As an assess argument, "all" asks the evidence question.
+ */
+export type Judged = false | "fuzzy" | "all";
 
 export interface Assessment {
   kind: Pick;
   negated: Pick; // NEGATED: a text or value check says it should not be shown
-  subject: Pick; // element ref the check is about, or "none"
+  subject: Pick; // element ref the check is about, or "none"; with `evidence`, a copy of it (never read)
   area: Pick; // presence: element ref of the area the check names, AREA_PAGE, or AREA_MISSING
   /** Whether the check's words name an area (SCOPED); absent in a check recorded before the question (issue #92). */
   scoped?: Pick;
   state: Pick; // the control state the check names, used by `state` checks
   judged?: number; // P(step holds), asked only with --judged
-  /** Asked instead of `subject` with `--judge-all` (ADR 0001): the elements that decide the check. */
+  /** With `assess(..., "all")` (ADR 0001): the elements that decide the check, asked instead of `subject` (then absent). */
   evidence?: Pick;
 }
 

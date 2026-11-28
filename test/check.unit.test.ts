@@ -867,6 +867,17 @@ test("Check --judge-all: Jev's verdict stands only where code verifies the evide
   const state = (s: string) => ({ kind: pick({ state: 1 }), state: pick({ [s]: 1 }) });
   assert.equal(run(all(0.95, { e2: 1 }, state("checked")), []).outcome, "JUDGED_PASSED");
   assert.equal(run(all(0.95, { e2: 1 }, state("unchecked")), []).outcome, "AMBIGUOUS");
+  // "X should not appear" passes only if X is nowhere on the page, whatever evidence Jev names.
+  assert.equal(run(all(0.95, { e3: 1 }, { ...absence }), ["Publications"]).outcome, "AMBIGUOUS");
+  // Unsure whether the check is negated: nothing stands, a fail included.
+  assert.equal(run(all(0.05, { e1: 1 }, { negated: pick({ yes: 0.5, no: 0.5 }) }), ["X"]).outcome, "AMBIGUOUS");
+  // Elements no longer on the page carry no evidence weight.
+  assert.equal(run(all(0.95, { e1: 0.5, gone: 0.5 }), ["Publications"]).outcome, "AMBIGUOUS");
+  // Nothing quoted, not a state: no pass on Jev's word; a subjective check stands as with --judged.
+  assert.equal(run(all(0.95, { e1: 1 }), []).outcome, "AMBIGUOUS");
+  assert.equal(run(all(0.95, { e1: 1 }, { kind: pick({ fuzzy: 1 }) }), []).outcome, "JUDGED_PASSED");
+  // An "all" assessment never reaches the code path that reads `subject`.
+  assert.equal(verdict(all(0.95, { e1: 1 }), obs, { values: ["a"], table: [["a"], ["b"]] }).outcome, "UNVERIFIABLE");
   // Unsure verdict: AMBIGUOUS, as for a fuzzy check.
   assert.equal(run(all(0.6, { e1: 1 }), ["Publications"]).outcome, "AMBIGUOUS");
 });

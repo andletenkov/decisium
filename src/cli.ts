@@ -30,7 +30,6 @@ A Step run alone has no next Step to end at: it can go on to do what a next Step
 -v / --verbose prints every Observation and Jev answer; --debug shows stack traces.
 --judged lets Jev judge fuzzy checks; they report JUDGED_PASSED/JUDGED_FAILED, never PASSED.
 --judge-all lets Jev judge any check code cannot decide, with evidence code verifies (experimental, ADR 0001).
---judge-all lets Jev judge any check code cannot decide, with evidence code verifies (experimental, ADR 0001).
 --strict: a barely-confident passing check fails as AMBIGUOUS.`,
   },
   run: {
@@ -66,6 +65,7 @@ Options in the configuration: worldParameters: { decisium: { url, record, headed
 --max-turns <n>: actions a Step may take before STEP_TIMEOUT (1-20, default 8).
 -v prints every Observation and Jev answer (always saved to <report-dir>/<timestamp>/log.txt); --debug shows stack traces.
 --judged lets Jev judge fuzzy checks; they report JUDGED_PASSED/JUDGED_FAILED, never PASSED.
+--judge-all lets Jev judge any check code cannot decide, with evidence code verifies (experimental, ADR 0001).
 --strict: a check that passes on a barely-confident Jev answer (shown as "marginal pass") fails as AMBIGUOUS.
 
 Each run writes <report-dir>/<timestamp>/ (default runs/): trace.jsonl (Observations, Jev answers, actions, outcomes, time per phase) and per
