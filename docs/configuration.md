@@ -22,8 +22,7 @@ Exit codes: `0` passed, `1` a scenario failed, `2` configuration or infrastructu
 | `--parallel <n\|auto>` | Run features in parallel workers. |
 | `--headed` | Show the browser. |
 | `--strict` | Fail checks that passed with low confidence. |
-| `--judged` | Let Jev judge subjective checks. |
-| `--judge-all` | Experimental: let Jev judge any check code cannot decide, with evidence code verifies ([details](https://andletenkov.github.io/decisium/how-it-works.html#letting-jev-judge)). |
+| `--judged` | Let Jev judge checks code cannot decide, subjective ones included; code verifies the evidence ([details](https://andletenkov.github.io/decisium/how-it-works.html#letting-jev-judge)). |
 | `--format <name[:path]>` | Any cucumber formatter, e.g. `junit:junit.xml`. Repeatable. |
 | `--import <file>` | Your step definitions or hooks. Repeatable. |
 | `-p <profile>` | A cucumber profile. |
@@ -111,7 +110,7 @@ export default {
 | `confidence.answer` | `0.8` | How sure Jev must be of other answers. Below `0.6` warns. |
 | `states` | `"**/*.state.feature"` | Where [state](https://andletenkov.github.io/decisium/advanced.html#states) files live. |
 
-Also `headed`, `judged`, `judgeAll`, `strict`, `verbose`, `debug`, `agentReport`. Precedence: flag > environment variable > config
+Also `headed`, `judged`, `strict`, `verbose`, `debug`, `agentReport`. Precedence: flag > environment variable > config
 file > default.
 
 ## Environment variables
@@ -138,7 +137,6 @@ Every option has an environment variable, so a CI job or a shell can change it w
 | `DECISIUM_STATES` | | `states` | Glob of state files. |
 | `DECISIUM_HEADED` | `--headed` | `headed` | `1` or `0`. |
 | `DECISIUM_JUDGED` | `--judged` | `judged` | `1` or `0`. |
-| `DECISIUM_JUDGE_ALL` | `--judge-all` | `judgeAll` | `1` or `0`. |
 | `DECISIUM_STRICT` | `--strict` | `strict` | `1` or `0`. |
 | `DECISIUM_VERBOSE` | `-v` | `verbose` | `1` or `0`. |
 | `DECISIUM_DEBUG` | `--debug` | `debug` | `1` or `0`. |

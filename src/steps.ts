@@ -98,10 +98,7 @@ BeforeAll(function () {
   const settings = applyOptions(this.parameters.decisium);
   record = (env.DECISIUM_RECORD || "new") as RecordMode;
   if (!RECORD_MODES.includes(record)) throw new Error(`DECISIUM_RECORD must be one of ${RECORD_MODES.join(", ")}`);
-  if (
-    !env[credentialName(settings.provider)] &&
-    (record !== "none" || opt("STEP") || opt("JUDGED") || opt("JUDGE_ALL"))
-  )
+  if (!env[credentialName(settings.provider)] && (record !== "none" || opt("STEP") || opt("JUDGED")))
     throw new Error(missingCredential(settings.provider));
   run = new RunDir(settings.reportDir, env.DECISIUM_RUN_DIR || undefined);
   runId = env.DECISIUM_RUN_ID ||= newRunId();
@@ -348,7 +345,7 @@ async function perform(w: Scenario, text: string, quiet = false) {
       earlier: w.earlier,
       log,
       trace: (d) => run.decider(d),
-      judged: opt("JUDGE_ALL") ? "all" : opt("JUDGED") ? "fuzzy" : false,
+      judged: opt("JUDGED"),
       strict: opt("STRICT"),
     });
   } catch (err) {

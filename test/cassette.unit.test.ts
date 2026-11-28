@@ -415,7 +415,7 @@ test("cassette: a Step that errored, a judged check, or a replay-only Step askin
   await err.recall("x", { Ada: "s" });
   assert.equal(err.done(false), undefined);
   const judged = c.step("S: judged", live);
-  await judged.assess("x", page, "fuzzy");
+  await judged.assess("x", page, true);
   assert.equal(judged.done(true), undefined);
   c.save();
   assert.throws(() => readFileSync(p));
@@ -424,7 +424,7 @@ test("cassette: a Step that errored, a judged check, or a replay-only Step askin
   const q = recorded({ check: { kind: sure("value"), state: sure("x"), subject: [["none", 1]], area: [["page", 1]] } });
   const s = scripted({ assess: { kind: sure("fuzzy"), judged: 0.2 } });
   const jd = new Cassette(q, "m", "new").step("S: x", s.live);
-  assert.equal((await jd.assess("x", page, "fuzzy")).judged, 0.2);
+  assert.equal((await jd.assess("x", page, true)).judged, 0.2);
   assert.equal(jd.done(true), undefined);
 });
 

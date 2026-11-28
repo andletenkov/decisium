@@ -70,8 +70,8 @@ Steps Decisium knows on its own (`I press Escape`, `I go back`) ask nothing. `de
 
 ## Letting Jev judge
 
-With `--judged`, Jev decides subjective checks (`the article should be well written`). With `--judge-all`, Jev also
-decides checks code cannot read, such as `every row should show "English" in the Language column`:
+With `--judged`, Jev decides the checks code cannot: subjective ones (`the article should be well written`) and
+phrasings code has no rule for (`every row should show "English" in the Language column`):
 
 <div class="flow">
 <div class="node code"><span class="actor code">Code</span>Can't decide the check, or what it needs never appeared</div>

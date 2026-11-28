@@ -247,20 +247,11 @@ function evaluate(
   values: string[],
   log: (line: string) => void,
 ): Reading {
-  if (kind === "fuzzy") {
-    if (a.judged === undefined)
-      return {
-        outcome: "UNVERIFIABLE",
-        reason: "this is a subjective check that code cannot compare; rerun with --judged to let Jev judge it",
-      };
-    log(`  Judged: p=${a.judged.toFixed(2)}`);
-    if (a.judged >= JUDGED_THRESHOLD) return { outcome: "JUDGED_PASSED", reason: `p=${a.judged.toFixed(2)}` };
-    if (1 - a.judged >= JUDGED_THRESHOLD) return { outcome: "JUDGED_FAILED", reason: `p=${a.judged.toFixed(2)}` };
+  if (kind === "fuzzy")
     return {
-      outcome: "AMBIGUOUS",
-      reason: `Jev is unsure whether the page satisfies the check (${Math.round(a.judged * 100)}% yes)`,
+      outcome: "UNVERIFIABLE",
+      reason: "this is a subjective check that code cannot compare; rerun with --judged to let Jev judge it",
     };
-  }
   const expected = !negated;
 
   if (kind === "presence") {
@@ -474,13 +465,13 @@ function valueOf(ref: string, obs: Observation, value: string, expected: boolean
 }
 
 /**
- * --judge-all (ADR 0001): Jev's verdict on a check code could not decide, standing only where code verifies it:
+ * --judged (ADR 0001): Jev's verdict on a check code could not decide, standing only where code verifies it:
  * - a pass of a quoted value: the value is in the evidence (the smallest set of Jev's top `evidence` answers, on the
  *   page, holding the judged threshold); of a state: an evidence control is in it;
  * - a pass of a negated check ("X should not appear"): X is nowhere on the page;
  * - a fail of a negated check ("X is there"): X is in the evidence; of a state: no evidence control is in it.
  * A fail saying a value is missing stands as Jev's (absence has no element to show), as does a subjective check
- * (kind fuzzy, as with --judged). Anything else, or a verdict code's reading contradicts, is AMBIGUOUS.
+ * (kind fuzzy). Anything else, or a verdict code's reading contradicts, is AMBIGUOUS.
  * Benchmark: scripts/bench-judged.ts.
  */
 function judgedCheck(a: Assessment, obs: Observation, values: string[], log: (line: string) => void): Reading {
@@ -565,7 +556,7 @@ function check(
   // cover the gate's confidence) and accept only if they all reach the same outcome.
   // A reading that does not apply to the element Jev picked (e.g. "selected" on a combobox) carries no evidence.
   // A table's shape decides the kind; a one-column table is a list of texts to look for.
-  // An "all" assessment answers the evidence question, not the subject one: only judgedCheck reads it.
+  // A judged assessment answers the evidence question, not the subject one: only judgedCheck reads it.
   if (a.evidence)
     return table
       ? { outcome: "UNVERIFIABLE", reason: "a table check is not judged" }

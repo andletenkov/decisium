@@ -1,6 +1,6 @@
 // Step execution (task 0051): one Gherkin Step from text to Step outcome, without cucumber. steps.ts adapts it.
 import { UiChanged, type Cassette } from "./cassette.ts";
-import type { Decider, Judged, ScenarioLines } from "./decision.ts";
+import type { Decider, ScenarioLines } from "./decision.ts";
 import { modelUsage } from "./model-decider.ts";
 import { settings } from "./options.ts";
 import type { DecisionMetadata } from "./decision-provider.ts";
@@ -28,7 +28,7 @@ export interface StepContext {
   log: (line: string) => void;
   /** Wraps each Decider the Step uses (the run's trace). */
   trace?: (d: Decider) => Decider;
-  judged?: Judged;
+  judged?: boolean;
   /** A Marginal pass fails as AMBIGUOUS. */
   strict?: boolean;
   /** The Scenario's Step lines and this Step's index: tells Jev where an Action step ends. */

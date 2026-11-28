@@ -210,8 +210,6 @@ test("provider configuration follows env > world options > defaults", () => {
   assert.equal(applyOptions({ provider: "openrouter", model: "alias", decisionTimeout: 99 }, {}).model, "alias");
   assert.equal(applyOptions({ provider: "openrouter" }, { DECISIUM_MODEL_PROVIDER: "typesafe" }).provider, "typesafe");
   assert.throws(() => settings({ DECISIUM_MODEL_PROVIDER: "chat" }));
-  assert.throws(() => settings({ DECISIUM_JUDGED: "1", DECISIUM_JUDGE_ALL: "1" }), /exclusive/);
-  assert.equal(settings({ DECISIUM_JUDGE_ALL: "1" }).model, "jev-1.14.0");
   assert.throws(() => applyOptions({ modelApiKey: "secret" }, {}), /is not an option/);
   assert.throws(() => applyOptions({ apiKey: "secret" }, {}), /is not an option/);
   const env: Record<string, string | undefined> = {};

@@ -8,7 +8,6 @@ import {
   GATE_TARGET_TOP,
   type Assessment,
   type Decider,
-  type Judged,
   type Pick,
 } from "../src/decision.ts";
 import { JevDecider } from "../src/jev.ts";
@@ -510,7 +509,7 @@ const assessing = (
       subject: sure(status),
       area: sure("page"),
       state: sure("disabled"),
-      judged: wantJudged ? judged : undefined,
+      ...(wantJudged ? { judged, evidence: sure(status) } : {}),
       ...pick(obs),
     };
   },
@@ -608,7 +607,7 @@ test('decoy: status assertion fails although another element says "Scheduled" (r
 test("runAssertion: presence, absence, state and judged checks", async () => {
   const b = await Browser.open(APP);
   try {
-    const run = (s: string, d: Decider, judged: Judged = false) =>
+    const run = (s: string, d: Decider, judged = false) =>
       runAssertion(s, b, d, () => {}, judged).then((r) => r.outcome);
     assert.equal(await run(`the "Save draft" button is shown`, assessing("presence", byName("Save draft"))), "PASSED");
     assert.equal(await run(`the "Delete" button is shown`, assessing("presence")), "ASSERTION_FAILED"); // no text match: code decides
@@ -627,8 +626,8 @@ test("runAssertion: presence, absence, state and judged checks", async () => {
       "PASSED",
     );
     assert.equal(await run(`the form looks complete`, assessing("fuzzy", undefined, 0.95)), "UNVERIFIABLE");
-    assert.equal(await run(`the form looks complete`, assessing("fuzzy", undefined, 0.95), "fuzzy"), "JUDGED_PASSED");
-    assert.equal(await run(`the form looks complete`, assessing("fuzzy", undefined, 0.5), "fuzzy"), "AMBIGUOUS");
+    assert.equal(await run(`the form looks complete`, assessing("fuzzy", undefined, 0.95), true), "JUDGED_PASSED");
+    assert.equal(await run(`the form looks complete`, assessing("fuzzy", undefined, 0.5), true), "AMBIGUOUS");
     // Jev unsure between two kinds: fine when both reach the same result, AMBIGUOUS when they don't.
     const split = (probabilities: Record<string, number>) =>
       assessing("value", () => ({ kind: { choice: "presence", probabilities } }));
@@ -1654,7 +1653,7 @@ test("Jev decider maps model choices back to values and element refs", async (t)
     assert.equal((await jev.recall("check it", { Ada: "typed earlier" })).choice, "Ada");
     const dialog = withDialog(obs, { type: "prompt", message: "Name?", state: "open" });
     assert.equal((await jev.dialog("answer", dialog, ["Ada"])).choice, "Ada");
-    assert.equal((await jev.assess("Name", obs, "fuzzy")).judged, 1);
+    assert.equal((await jev.assess("Name", obs, true)).judged, 1);
     await jev.intent("type name", false);
     await jev.intent("check name", true);
   } finally {

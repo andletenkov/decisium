@@ -1,11 +1,11 @@
-// Benchmark for ADR 0001 (--judge-all): Jev judges every check, and code verifies the evidence it names
+// Benchmark for ADR 0001 (--judged): Jev judges a check, and code verifies the evidence it names
 // (check.ts judgedCheck). The evidence question replaces the subject question, so the judged request is the size of a
 // normal one; as shipped it is a second request, made only for a check code cannot decide.
 // Per case, outcomes from the real check.ts verdict():
 //   today:          assess as today, code compares (no --judged);
 //   bare verdict:   Jev's verdict alone (p >= 0.8 pass / fail, else AMBIGUOUS);
-//   Jev judges all: assess(..., "all") on every check, verdict() with the evidence check;
-//   --judge-all:    as shipped (runner.ts): code first, Jev judges only what code leaves AMBIGUOUS/UNVERIFIABLE.
+//   Jev judges all: assess(..., true) on every check, verdict() with the evidence check;
+//   --judged:       as shipped (runner.ts): code first, Jev judges only what code leaves AMBIGUOUS/UNVERIFIABLE.
 // Cases, from the latest passing run of each check in runs/*/trace.jsonl under --at (default examples/). Every label is
 // known by construction; a case that fails is made by changing the check's wording or the page snapshot, never both:
 //   holds / near miss:     the check as written; its quoted value nudged ("Publications" -> "Republications")
@@ -21,7 +21,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Expectation, STATE_FLAG, verdict } from "../src/check.ts";
-import type { Assessment, Judged, STATES } from "../src/decision.ts";
+import type { Assessment, STATES } from "../src/decision.ts";
 import { JevDecider, jevUsage, MODEL } from "../src/jev.ts";
 import { parseSnapshot, withPage } from "../src/observation.ts";
 import { readStep } from "../src/step.ts";
@@ -252,7 +252,7 @@ type Cached = { today: Asked; all: Asked };
 const cache: Record<string, Cached> = existsSync(CACHE) ? JSON.parse(readFileSync(CACHE, "utf8")) : {};
 const results: (Case & Cached)[] = [];
 let next = 0;
-async function ask(c: Case, judged: Judged): Promise<Asked> {
+async function ask(c: Case, judged: boolean): Promise<Asked> {
   const before = jevUsage.inputTokens + jevUsage.outputTokens;
   const t0 = performance.now();
   const a = await jev.assess(c.step, page(c.ui), judged);
@@ -269,9 +269,9 @@ await Promise.all(
           // Alternating order: a warm cache favours the second call.
           if (i % 2) {
             const today = await ask(c, false);
-            cache[key] = { today, all: await ask(c, "all") };
+            cache[key] = { today, all: await ask(c, true) };
           } else {
-            const all = await ask(c, "all");
+            const all = await ask(c, true);
             cache[key] = { all, today: await ask(c, false) };
           }
         } catch (err) {
@@ -299,7 +299,7 @@ const bare = (r: Case & Cached): Outcome => {
   return p >= T ? "pass" : 1 - p >= T ? "fail" : "ambiguous";
 };
 const judgeAll = (r: Case & Cached) => verdict(r.all.a, page(r.ui), expectation(r));
-/** Code first; --judge-all only where code cannot decide (AMBIGUOUS, UNVERIFIABLE). */
+/** Code first; --judged only where code cannot decide (AMBIGUOUS, UNVERIFIABLE). */
 const fallback = (r: Case & Cached): Outcome => {
   const t = today(r);
   return t === "ambiguous" ? outcome(judgeAll(r).outcome) : t;
@@ -310,11 +310,11 @@ function pct(xs: number[], p: number) {
   return s.length ? s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))] : Number.NaN;
 }
 const lines = [
-  `# --judge-all benchmark (${MODEL}, ${new Date().toISOString()})`,
+  `# --judged benchmark (${MODEL}, ${new Date().toISOString()})`,
   "",
   `Checks from \`runs/*/trace.jsonl\` under \`${AT}\`. Right / ambiguous / wrong: pass when it holds, fail when not.`,
   "",
-  "| set | n | today (code) | bare verdict | Jev judges all | --judge-all (code, then Jev) |",
+  "| set | n | today (code) | bare verdict | Jev judges all | --judged (code, then Jev) |",
   "|---|---|---|---|---|---|",
 ];
 const misses: string[] = [];
@@ -369,7 +369,7 @@ const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
 const perStep = (open / checks) * mean(fell.map((r) => r.all.ms));
 lines.push(
   "",
-  `Not right with --judge-all as shipped (${misses.length}):`,
+  `Not right with --judged as shipped (${misses.length}):`,
   "",
   ...misses,
   "",

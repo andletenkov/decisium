@@ -13,7 +13,6 @@ const ENV = {
   record: "RECORD",
   headed: "HEADED",
   judged: "JUDGED",
-  judgeAll: "JUDGE_ALL",
   strict: "STRICT",
   verbose: "VERBOSE",
   debug: "DEBUG",
@@ -28,7 +27,7 @@ const ENV = {
   "confidence.answer": "CONFIDENCE_ANSWER",
 } as const;
 const TEXT = ["url", "record", "reportDir", "states", "provider", "model"];
-const BOOL = ["headed", "judged", "judgeAll", "strict", "verbose", "debug", "agentReport"];
+const BOOL = ["headed", "judged", "strict", "verbose", "debug", "agentReport"];
 
 /** Tuning values (issue 16): defaults, overridden by DECISIUM_* env (filled from worldParameters.decisium). */
 export const DEFAULTS = {
@@ -59,8 +58,6 @@ export function settings(env: Record<string, string | undefined> = process.env):
     throw new Error("reportDir must be a non-empty string");
   const provider = env.DECISIUM_MODEL_PROVIDER ?? DEFAULTS.provider;
   if (!["typesafe", "openrouter"].includes(provider)) throw new Error("provider must be typesafe or openrouter");
-  if (env.DECISIUM_JUDGED === "1" && env.DECISIUM_JUDGE_ALL === "1")
-    throw new Error("judged and judgeAll are exclusive: judgeAll includes judged");
   if (env.DECISIUM_MODEL !== undefined && !env.DECISIUM_MODEL.trim())
     throw new Error("model must be a non-empty string");
   return {

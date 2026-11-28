@@ -111,7 +111,12 @@ test("Check: negation is one answer applied after comparing a text or value; a s
     ["AMBIGUOUS", "Jev is unsure whether the check says it should or should not be so: yes 60%, no 40%"],
   );
   // A subjective check is judged whole: its negation answer is not asked of code.
-  const judged = assessment({ kind: pick({ fuzzy: 1 }), negated: pick({ yes: 0.5, no: 0.5 }), judged: 0.9 });
+  const judged = assessment({
+    kind: pick({ fuzzy: 1 }),
+    negated: pick({ yes: 0.5, no: 0.5 }),
+    judged: 0.9,
+    evidence: pick({ none: 1 }),
+  });
   assert.equal(verdict(judged, draft, { values: [] }).outcome, "JUDGED_PASSED");
 });
 
@@ -373,7 +378,11 @@ test("Check: judged outcomes, state and recall margins, and diagnostics need no 
     [0.05, "JUDGED_FAILED"],
     [0.5, "AMBIGUOUS"],
   ] as const) {
-    assert.equal(verdict(assessment({ kind: pick({ fuzzy: 1 }), judged }), obs, { values: [] }).outcome, outcome);
+    const evidence = judged === undefined ? {} : { evidence: pick({ e1: 1 }) }; // a judged answer carries evidence
+    assert.equal(
+      verdict(assessment({ kind: pick({ fuzzy: 1 }), judged, ...evidence }), obs, { values: [] }).outcome,
+      outcome,
+    );
   }
   const a = assessment({ kind: pick({ state: 1 }), state: pick({ disabled: 0.84, enabled: 0.16 }) });
   const expectation = { values: [], recall: pick({ Draft: 0.84, none: 0.16 }) };
@@ -440,19 +449,23 @@ test("Check: a check whose words name no area reads the whole page, however Jev'
 });
 
 test("Check reasons: fuzzy, presence and absence", () => {
-  const fuzzy = (judged?: number) => run("", { kind: pick({ fuzzy: 1 }), judged });
+  const fuzzy = (judged?: number) =>
+    run("", { kind: pick({ fuzzy: 1 }), judged, ...(judged === undefined ? {} : { evidence: pick({ none: 1 }) }) });
   assert.deepEqual(reading(fuzzy()), {
     outcome: "UNVERIFIABLE",
     reason: "this is a subjective check that code cannot compare; rerun with --judged to let Jev judge it",
   });
-  assert.deepEqual(reading(fuzzy(0.8)), { outcome: "JUDGED_PASSED", reason: "p=0.80" });
-  assert.deepEqual(reading(fuzzy(0.2)), { outcome: "JUDGED_FAILED", reason: "p=0.20" }); // 1 - 0.8 is 0.19999… in floats
+  assert.deepEqual(reading(fuzzy(0.8)), { outcome: "JUDGED_PASSED", reason: "p=0.80, a subjective check" });
+  assert.deepEqual(reading(fuzzy(0.2)), { outcome: "JUDGED_FAILED", reason: "p=0.20, a subjective check" }); // 1 - 0.8 is 0.19999… in floats
   assert.deepEqual(reading(fuzzy(0.79)), {
     outcome: "AMBIGUOUS",
     reason: "Jev is unsure whether the page satisfies the check (79% yes)",
   });
   assert.equal(fuzzy(0.21).outcome, "AMBIGUOUS");
-  assert.deepEqual(fuzzy(0.9).details, ["  Kind: fuzzy=1.00  Negated: no=1.00", "  Judged: p=0.90"]);
+  assert.deepEqual(fuzzy(0.9).details, [
+    "  Kind: fuzzy=1.00  Negated: no=1.00",
+    "  Judged: p=0.90  Evidence: none=1.00",
+  ]);
 
   const snap = `- region "R" [ref=a1]:\n  - paragraph [ref=e1]: Apple Pear\n- paragraph [ref=e2]: Plum`;
   const presence = { kind: pick({ presence: 1 }) };
@@ -845,7 +858,7 @@ test("Check: a subject that only wraps the one read (a button around its text) i
   assert.notDeepEqual(verdict(split, more, { values: ["mock-model"] }).marginal, []);
 });
 
-test("Check --judge-all: Jev's verdict stands only where code verifies the evidence it names (ADR 0001)", () => {
+test("Check --judged: Jev's verdict stands only where code verifies the evidence it names (ADR 0001)", () => {
   const obs = parseSnapshot(
     '- heading "Publications" [level=2] [ref=e1]\n- checkbox "Remember me" [checked] [ref=e2]\n- paragraph [ref=e3]: Draft',
   );

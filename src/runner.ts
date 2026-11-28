@@ -18,7 +18,6 @@ import {
   type Assessment,
   type Decider,
   type Intent,
-  type Judged,
   type Pick,
   type ScenarioLines,
   type TurnAnswer,
@@ -38,7 +37,7 @@ export type StepOutcome =
   | "ASSERTION_FAILED"
   | "UNVERIFIABLE" // Assertion steps (AMBIGUOUS too)
   | "JUDGED_PASSED"
-  | "JUDGED_FAILED" // opt-in fuzzy Assertion steps (--judged), or every one (--judge-all)
+  | "JUDGED_FAILED" // --judged: a check code cannot decide, judged by Jev with evidence code verifies
   | "UI_CHANGED"
   | "PAGE_TOO_LARGE" // either kind: a replay-only Resolution broke, the page is over Jev's request limit
   | "APP_ERROR" // Action steps blocked while the page's requests failed: a server error (5xx),
@@ -168,8 +167,8 @@ function likeliest(t: TurnAnswer, target: Element | typeof PAGE, obs: Observatio
 
 /**
  * Jev resolves what the check means and which element or area it is about; code decides pass/fail (check.ts).
- * `judged` opts in to fuzzy checks, which Jev answers directly and are reported as JUDGED_*, never PASSED; "all":
- * any check code cannot decide, with the evidence Jev names verified by code (--judge-all, ADR 0001).
+ * `judged` (--judged): a check code cannot decide (a subjective one, a phrasing code has no rule for) is judged by Jev,
+ * with the evidence it names verified by code, and reported as JUDGED_*, never PASSED (ADR 0001).
  * `earlier`: quoted values from this scenario's earlier Steps (value -> Step), for checks that quote none.
  * `arg`: a doc string is one more quoted value; a one-column table is a list of values that must all be shown, a wider
  * one is matched row by row to the page table under its column headers.
@@ -179,7 +178,7 @@ export async function runAssertion(
   rt: Runtime,
   decider: Decider,
   log = console.log,
-  judged: Judged = false,
+  judged = false,
   earlier: Record<string, string> = {},
   arg: StepArgument = {},
   intent?: Intent,
@@ -239,12 +238,12 @@ export async function runAssertion(
   }
 
   /**
-   * The Step's outcome. Evidence still missing at the end (PENDING): --judge-all lets Jev judge it now, through
+   * The Step's outcome. Evidence still missing at the end (PENDING): --judged lets Jev judge it now, through
    * settled() like every look. That request is the one asked after `checkTimeout` (which bounds waiting for the page);
    * it is bounded by `decisionTimeout` like any request.
    */
   async function last(v: Verdict, marginal = true) {
-    if (judged === "all" && v.outcome === "PENDING") {
+    if (judged && v.outcome === "PENDING") {
       let j: Verdict;
       [obs, j] = await settled(rt, obs, (o) => check(o, true));
       for (const line of j.details.slice(v.details.length)) log(line);
@@ -259,16 +258,15 @@ export async function runAssertion(
   /** `ended`: no more page changes to wait for, so evidence still missing (PENDING) is judged too. */
   async function check(obs: Observation, ended = false): Promise<Verdict> {
     // The same page as last time (a request ended, the page did not change): the same answer, Jev is not asked again.
-    // --judge-all: code first; Jev judges, with evidence code verifies, only what code cannot decide (ADR 0001).
-    if (assessed?.text !== obs.text)
-      assessed = { text: obs.text, a: await decider.assess(said, obs, judged === "all" ? false : judged) };
+    // --judged: code first; Jev judges, with evidence code verifies, only what code cannot decide (ADR 0001).
+    if (assessed?.text !== obs.text) assessed = { text: obs.text, a: await decider.assess(said, obs, false) };
     const expectation = { values, table, list, exact, recall };
     let v = checkVerdict(assessed.a, obs, expectation);
     decider.read?.(v.reads ?? []);
     // A table check is matched row by row by code only: it is never judged.
     const undecided = ["AMBIGUOUS", "UNVERIFIABLE"].includes(v.outcome) || (ended && v.outcome === "PENDING");
-    if (judged === "all" && !table && undecided) {
-      assessed.all ??= await decider.assess(said, obs, "all");
+    if (judged && !table && undecided) {
+      assessed.all ??= await decider.assess(said, obs, true);
       const j = checkVerdict(assessed.all, obs, expectation);
       v = {
         ...j,

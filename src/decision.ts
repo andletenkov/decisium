@@ -175,12 +175,6 @@ export const STATES = {
  * How Jev resolved a check's meaning and references (issue #81): never whether it passes. Code evaluates the condition
  * on the page. Only an opted-in `--judged` check carries Jev's own verdict.
  */
-/**
- * What Jev may judge: nothing; `"fuzzy"` (--judged) subjective checks; `"all"` (--judge-all) also any check code cannot
- * decide, with evidence code verifies (ADR 0001). As an assess argument, "all" asks the evidence question.
- */
-export type Judged = false | "fuzzy" | "all";
-
 export interface Assessment {
   kind: Pick;
   negated: Pick; // NEGATED: a text or value check says it should not be shown
@@ -190,7 +184,7 @@ export interface Assessment {
   scoped?: Pick;
   state: Pick; // the control state the check names, used by `state` checks
   judged?: number; // P(step holds), asked only with --judged
-  /** With `assess(..., "all")` (ADR 0001): the elements that decide the check, asked instead of `subject` (then absent). */
+  /** With `assess(..., true)` (ADR 0001): the elements that decide the check, asked instead of `subject`. */
   evidence?: Pick;
 }
 
@@ -271,7 +265,8 @@ export interface Decider {
    */
   failure?(step: string, obs: Observation, failed: string[]): Promise<Pick>;
   /** Assertion steps, one request: what kind of check, negated or not, and which element or area. Code decides pass/fail. */
-  assess(step: string, obs: Observation, judged: Judged): Promise<Assessment>;
+  /** `judged` (--judged, only for a check code cannot decide): also Jev's verdict, and the evidence question. */
+  assess(step: string, obs: Observation, judged: boolean): Promise<Assessment>;
   /** Memory: which value from an earlier Step (`earlier`: value -> Step it came from) the check refers to, or "none". */
   recall(step: string, earlier: Record<string, string>): Promise<Pick>;
   /** The open browser dialog (`obs.dialog`): "accept", "dismiss", or for a prompt one of the Step's quoted values. */

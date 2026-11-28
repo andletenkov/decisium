@@ -34,7 +34,7 @@ interface Result {
 
 function runFeature(file: string): Promise<Result> {
   return new Promise((resolve) => {
-    // CORPUS_ARGS replaces the default "--record all", e.g. CORPUS_ARGS="--record none --judge-all" (no cassette writes).
+    // CORPUS_ARGS replaces the default "--record all", e.g. CORPUS_ARGS="--record none --judged" (no cassette writes).
     const args = process.env.CORPUS_ARGS?.split(" ") ?? ["--record", "all"];
     const child = spawn("node", ["src/cli.ts", "run", join(DIR, file), ...args], {
       stdio: ["ignore", "pipe", "pipe"],

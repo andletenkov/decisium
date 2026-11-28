@@ -21,7 +21,6 @@ import {
   type Assessment,
   type Decider,
   type Intent,
-  type Judged,
   type Pick,
   type ScenarioLines,
   type TurnAnswer,
@@ -439,11 +438,11 @@ export class ModelDecider implements Decider {
     return Object.fromEntries(Object.entries(out).filter(([, x]) => x !== undefined)) as Intent;
   }
 
-  async assess(step: string, obs: Observation, judged: Judged): Promise<Assessment> {
+  async assess(step: string, obs: Observation, judged: boolean): Promise<Assessment> {
     const state = { check: step, ui: await this.#ui(obs, "check", step) };
-    // "all" (ADR 0001): the subject question becomes the evidence question over the same candidates, so this request is
+    // Judged (ADR 0001): the subject question becomes the evidence question over the same candidates, so this request is
     // the size of a normal one; the runner sends it as a second request, only for a check code cannot decide.
-    const all = judged === "all";
+    const all = judged;
     const subjectQ = all
       ? "Which element in `ui` shows the text, value or state that decides whether `check` holds, regardless of whether it does?"
       : "Which element in `ui` is the one `check` is about, regardless of whether the check passes?";
@@ -477,7 +476,7 @@ export class ModelDecider implements Decider {
         subject: choice(subjectQ, subjects),
         state: choice("Which control state does `check` require?", STATES),
         area: choice(areaQ, areas),
-        // A verdict on the whole check: asked only with --judged (issue #81) or --judge-all, which verifies it.
+        // A verdict on the whole check: asked only with --judged, for a check code cannot decide; code verifies it.
         ...(judged ? { satisfied: noul("Does `ui` satisfy `check`?") } : {}),
       },
     });

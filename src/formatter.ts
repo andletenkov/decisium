@@ -43,7 +43,6 @@ function rerun(target: string[], tuning?: Settings): string {
   const flags = [
     env.DECISIUM_URL && `--url ${q(env.DECISIUM_URL)}`,
     env.DECISIUM_JUDGED === "1" && "--judged",
-    env.DECISIUM_JUDGE_ALL === "1" && "--judge-all",
     env.DECISIUM_STRICT === "1" && "--strict",
     ...(
       [

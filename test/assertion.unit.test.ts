@@ -246,7 +246,7 @@ test("Jev: a check's request asks for its meaning and references, a verdict only
       "state",
       "area",
     ]);
-    assert.equal((await jev.assess("the form looks complete", obs, "fuzzy")).judged, 0.9);
+    assert.equal((await jev.assess("the form looks complete", obs, true)).judged, 0.9);
     assert.ok("satisfied" in requests.at(-1)!.questions);
   } finally {
     if (key === undefined) delete process.env.TYPESAFE_API_KEY;
@@ -254,55 +254,55 @@ test("Jev: a check's request asks for its meaning and references, a verdict only
   }
 });
 
-test("runAssertion --judge-all: code decides first; Jev judges, with verified evidence, only what code cannot", async () => {
+test("runAssertion --judged: code decides first; Jev judges, with verified evidence, only what code cannot", async () => {
   const page = list("Autumn Sale");
   const asked: unknown[] = [];
   const d = model();
   d.assess = async (_step, _obs, judged): Promise<Assessment> => {
     asked.push(judged);
-    // Code reads "every row" as a fuzzy check (UNVERIFIABLE); with "all", Jev names the cell that shows the value.
-    return judged === "all"
+    // Code reads "every row" as a fuzzy check (UNVERIFIABLE); judged, Jev names the cell that shows the value.
+    return judged
       ? { ...(await model().assess("", page, false)), negated: sure("no"), judged: 0.95, evidence: sure("c0") }
       : { kind: sure("fuzzy"), negated: sure("no"), subject: sure("none"), area: sure("e4"), state: sure("disabled") };
   };
-  const all = (step: string) => runAssertion(step, screens(page), d, () => {}, "all");
+  const all = (step: string) => runAssertion(step, screens(page), d, () => {}, true);
   assert.equal((await all(`every row should show "Autumn Sale"`)).outcome, "JUDGED_PASSED");
-  assert.deepEqual(asked, [false, "all"]);
+  assert.deepEqual(asked, [false, true]);
   // Jev's yes, but its evidence lacks the value: not a pass.
   assert.equal((await all(`every row should show "Spring Sale"`)).outcome, "AMBIGUOUS");
   // A check code decides never asks the judged question.
   const m = model();
-  assert.equal((await runAssertion(ABSENT, screens(page), m, () => {}, "all")).outcome, "PASSED");
+  assert.equal((await runAssertion(ABSENT, screens(page), m, () => {}, true)).outcome, "PASSED");
   assert.equal(m.asked.judged, false);
   assert.equal(m.assessed, 1);
 });
 
-test("runAssertion --judge-all: evidence still missing once the page is idle is judged, settled like every look", async () => {
+test("runAssertion --judged: evidence still missing once the page is idle is judged, settled like every look", async () => {
   const asked: unknown[] = [];
   let unsettled = true;
   const d = model();
   const assess = d.assess;
   // The area stays missing (PENDING); Jev judges only at the end. Its first answer needs a settled page (replay).
   d.assess = async (step, obs, judged) => {
-    if (judged === "all" && unsettled) {
+    if (judged && unsettled) {
       unsettled = false;
       throw new Unsettled();
     }
     asked.push(judged);
     const a = await assess(step, obs, false);
-    return judged === "all" ? { ...a, judged: 0.95, evidence: sure("e3") } : a;
+    return judged ? { ...a, judged: 0.95, evidence: sure("e3") } : a;
   };
   let settles = 0;
   const rt = { ...screens(loading, loading), settle: async () => void settles++ };
-  assert.equal((await runAssertion(ABSENT, rt, d, () => {}, "all")).outcome, "JUDGED_PASSED");
+  assert.equal((await runAssertion(ABSENT, rt, d, () => {}, true)).outcome, "JUDGED_PASSED");
   assert.equal(settles, 1);
-  assert.deepEqual(asked, [false, "all"]);
+  assert.deepEqual(asked, [false, true]);
 });
 
-test("runAssertion --judge-all: a table check is matched by code only, never judged", async () => {
+test("runAssertion --judged: a table check is matched by code only, never judged", async () => {
   const m = model();
   const table = { table: [["Name"], ["Spring Sale"]] };
-  const r = await runAssertion("the list should show", screens(loading), m, () => {}, "all", {}, table);
+  const r = await runAssertion("the list should show", screens(loading), m, () => {}, true, {}, table);
   assert.equal(m.asked.judged, false);
   assert.notEqual(r.outcome, "JUDGED_PASSED");
 });

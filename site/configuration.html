@@ -90,11 +90,7 @@ document.addEventListener("click", e => { const a = e.target.closest("a[href]");
 </tr>
 <tr>
 <td><code>--judged</code></td>
-<td>Let Jev judge subjective checks.</td>
-</tr>
-<tr>
-<td><code>--judge-all</code></td>
-<td>Experimental: let Jev judge any check code cannot decide, with evidence code verifies (<a href="https://andletenkov.github.io/decisium/how-it-works.html#letting-jev-judge">details</a>).</td>
+<td>Let Jev judge checks code cannot decide, subjective ones included; code verifies the evidence (<a href="https://andletenkov.github.io/decisium/how-it-works.html#letting-jev-judge">details</a>).</td>
 </tr>
 <tr>
 <td><code>--format &lt;name[:path]&gt;</code></td>
@@ -245,7 +241,7 @@ export default {
 <td>Where <a href="https://andletenkov.github.io/decisium/advanced.html#states">state</a> files live.</td>
 </tr>
 </tbody></table>
-<p>Also <code>headed</code>, <code>judged</code>, <code>judgeAll</code>, <code>strict</code>, <code>verbose</code>, <code>debug</code>, <code>agentReport</code>. Precedence: flag &gt; environment variable &gt; config
+<p>Also <code>headed</code>, <code>judged</code>, <code>strict</code>, <code>verbose</code>, <code>debug</code>, <code>agentReport</code>. Precedence: flag &gt; environment variable &gt; config
 file &gt; default.</p>
 <h2 id="environment-variables">Environment variables</h2>
 <p>Every option has an environment variable, so a CI job or a shell can change it without touching files:</p>
@@ -364,12 +360,6 @@ file &gt; default.</p>
 <td><code>DECISIUM_JUDGED</code></td>
 <td><code>--judged</code></td>
 <td><code>judged</code></td>
-<td><code>1</code> or <code>0</code>.</td>
-</tr>
-<tr>
-<td><code>DECISIUM_JUDGE_ALL</code></td>
-<td><code>--judge-all</code></td>
-<td><code>judgeAll</code></td>
 <td><code>1</code> or <code>0</code>.</td>
 </tr>
 <tr>

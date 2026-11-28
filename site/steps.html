@@ -188,8 +188,7 @@ finishes; leave out one it needs and the Step ends early.</li>
 </tr>
 </tbody></table>
 <p>States: disabled, enabled, checked, unchecked, expanded, collapsed, selected, pressed. A subjective check
-(<code>the article should be well written</code>) runs only with <code>--judged</code> and reports <code>JUDGED_PASSED</code> / <code>JUDGED_FAILED</code>. With <code>--judge-all</code>, any check code cannot
-read (<code>every row should show &quot;English&quot; in the Language column</code>) is judged by Jev, with evidence code verifies.</p>
+(<code>the article should be well written</code>) runs only with <code>--judged</code>, as does any check code cannot read (<code>every row should show &quot;English&quot; in the Language column</code>): Jev judges it, code verifies the evidence, and it reports <code>JUDGED_PASSED</code> / <code>JUDGED_FAILED</code>.</p>
 <p>Quoted text is found as whole words, in a value or on the page: &quot;Status: Draft&quot; shows &quot;Draft&quot;. It cannot tell a
 negated value (&quot;Not Scheduled&quot; shows &quot;Scheduled&quot;): quote the whole value where the app can show either. Absence, a missing table row and &quot;exactly these
 rows&quot; need the whole area on the screen and done loading; until then the check waits, then reports <code>UNVERIFIABLE</code>.
