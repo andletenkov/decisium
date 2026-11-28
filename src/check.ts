@@ -228,7 +228,7 @@ function inAreas(
           reason: `Jev chose an area that is no longer on the page (${ref})`,
           reads: ["area"],
         };
-      readings.push(inScope(el));
+      readings.push(inScope(el.role === "columnheader" ? columnArea(el, obs) : el));
     }
   }
   // Reversed: when the areas agree, the reason names the last one, as reports always have.
@@ -345,9 +345,9 @@ const tableOf = (row: Element) => {
   for (let p = row.parent; p; p = p.parent) if (TABLES.has(p.role)) return p;
 };
 const isHeader = (row: Element) => !!row.cells?.length && row.cells.every((c) => c.role === "columnheader");
-/** The header row of `row`'s table. */
+/** The header row of `row`'s table: the lowest one, as column groups sit above their columns (AG Grid). */
 const headerOf = (row: Element, obs: Observation) =>
-  obs.areas.find((h) => h.role === "row" && isHeader(h) && tableOf(h) === tableOf(row));
+  obs.areas.findLast((h) => h.role === "row" && isHeader(h) && tableOf(h) === tableOf(row));
 /** The column header over a cell (or the header itself). */
 function columnHeader(el: Element, obs: Observation): Element | undefined {
   const row = el.parent;
@@ -484,6 +484,21 @@ function valueOf(ref: string, obs: Observation, value: string, expected: boolean
   return shows(false, actual);
 }
 
+/** The data cells under a column header. */
+function columnCells(header: Element, obs: Observation): Element[] {
+  const i = header.parent?.cells?.indexOf(header) ?? -1;
+  const table = header.parent && tableOf(header.parent);
+  return obs.areas
+    .filter((r) => r.role === "row" && !isHeader(r) && tableOf(r) === table && r.cells?.[i])
+    .map((r) => r.cells![i]);
+}
+
+/** A column header as an area is its column (issue #137): what its cells show, not the header's own name. */
+const columnArea = (header: Element, obs: Observation): Element => ({
+  ...header,
+  text: columnCells(header, obs).map(cellText).join("\n"),
+});
+
 /**
  * A column header and cells under it, all plausible subjects of one value check, are one answer: the column (issue
  * #137, "every row should show "English" in the Language column": a cell 47%, its header 45%). They sum into the
@@ -519,11 +534,8 @@ function byColumn(p: Pick, obs: Observation): { subject: Pick; columns: Map<stri
  * is disproved by any one cell, as in contains(); a pass while the table loads is not final.
  */
 function columnOf(header: Element, obs: Observation, value: string, expected: boolean): Truth {
-  const i = header.parent?.cells?.indexOf(header) ?? -1; // ≥ 0: byColumn found the header in its row
   const table = header.parent && tableOf(header.parent);
-  const texts = obs.areas
-    .filter((r) => r.role === "row" && !isHeader(r) && tableOf(r) === table && r.cells?.[i])
-    .map((r) => cellText(r.cells![i]));
+  const texts = columnCells(header, obs).map(cellText);
   const column = `the ${cellText(header)} column`;
   const loading = incomplete(table, obs);
   const odd = texts.find((t) => containsValue(t, value) !== expected); // "" is a blank cell, not "none"
