@@ -844,3 +844,25 @@ test("Check: a subject that only wraps the one read (a button around its text) i
   );
   assert.notDeepEqual(verdict(split, more, { values: ["mock-model"] }).marginal, []);
 });
+
+test("Check: a column header as subject is read as its column, so a cell and its header agree (issue #137)", () => {
+  const grid = (...langs: string[]) =>
+    parseSnapshot(`- grid [ref=g1]:
+  - row [ref=r0]:
+    - columnheader [ref=h1]: Name
+    - columnheader [ref=h2]: Language
+${langs.map((l, i) => `  - row [ref=r${i + 1}]:\n    - gridcell [ref=n${i}]: P${i}\n    - gridcell [ref=l${i}]: ${l}`).join("\n")}`);
+  const subject = pick({ l0: 0.47, h2: 0.45, g1: 0.08 });
+  const english = { values: ["English"] };
+  assert.equal(verdict(assessment({ subject }), grid("English", "English"), english).outcome, "PASSED");
+  const mixed = verdict(assessment({ subject: pick({ h2: 1 }) }), grid("English", "French"), english);
+  assert.deepEqual(
+    [mixed.outcome, mixed.reason],
+    ["ASSERTION_FAILED", `expected "English", but the Language column shows "French"`],
+  );
+  // "should not show": disproved by any one cell.
+  const none = (...l: string[]) =>
+    verdict(assessment({ ...not, subject: pick({ h2: 1 }) }), grid(...l), english).outcome;
+  assert.equal(none("French", "English"), "ASSERTION_FAILED");
+  assert.equal(none("French", "German"), "PASSED");
+});

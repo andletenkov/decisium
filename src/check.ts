@@ -443,6 +443,7 @@ function stateOf(ref: string, a: Assessment, obs: Observation): Truth {
 function valueOf(ref: string, obs: Observation, value: string, expected: boolean, log: (line: string) => void): Truth {
   const el = subjectOf(ref, obs, "no element on the page shows what the check describes");
   if (!("ref" in el)) return el;
+  if (el.role === "columnheader") return columnOf(el, obs, value, expected);
   const actual = assertableText(el);
   if (actual === undefined)
     return { unknown: "UNVERIFIABLE", reason: `${el.line} has no text to compare (only a label)`, inapplicable: true };
@@ -471,6 +472,37 @@ function valueOf(ref: string, obs: Observation, value: string, expected: boolean
     if (containsValue(host.text, value)) return shows(true, host.text.trim());
   }
   return shows(false, actual);
+}
+
+/**
+ * A column header's value is its column (issue #137): "every row shows X in the Language column" holds when each data
+ * cell under it shows X, so the header and one of its cells are the same answer, not rivals. Not shown is disproved
+ * by any one cell, as in contains(); a pass while the table loads is not final.
+ */
+function columnOf(header: Element, obs: Observation, value: string, expected: boolean): Truth {
+  const head = header.parent;
+  const i = head?.cells?.indexOf(header) ?? -1;
+  const table = head && tableOf(head);
+  const cells = obs.areas
+    .filter((r) => r.role === "row" && r !== head && !isHeader(r) && tableOf(r) === table)
+    .map((r) => r.cells?.[i])
+    .filter((c) => c !== undefined);
+  const name = `the ${cellText(header)} column`;
+  if (i < 0 || !table || !cells.length) {
+    const loading = incomplete(table, obs);
+    if (loading) return { unknown: "PENDING", reason: `${name} shows no rows, but ${loading}` };
+    return { holds: false, fails: `${name} shows no rows` };
+  }
+  const texts = cells.map(cellText);
+  const other = texts.find((t) => !containsValue(t, value));
+  const shown = texts.find((t) => containsValue(t, value));
+  const holds = expected ? other === undefined : shown !== undefined;
+  const loading = incomplete(table, obs);
+  if (holds === expected && loading) return { unknown: "PENDING", reason: `${name} matches, but ${loading}` };
+  return {
+    holds,
+    fails: `expected ${expected ? "" : "anything but "}"${value}", but ${name} shows "${(expected ? other : shown) ?? texts[0]}"`,
+  };
 }
 
 export type Verdict = Reading & { details: string[] };
