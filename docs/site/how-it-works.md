@@ -51,8 +51,11 @@ If the list is still loading, code waits and looks again.
 <div class="arrow">→</div>
 <div class="node"><b>Next runs</b>Answers are replayed: no model, fast</div>
 <div class="arrow">→</div>
-<div class="node"><b>Page changed?</b>Jev is asked again, the file is updated</div>
+<div class="node"><b>Page changed?</b>An action's target is found again by Jev, and the repair is proposed for approval</div>
 </div>
+
+A replayed check reads the element it recorded: a wrong value is `ASSERTION_FAILED`; a check that cannot be replayed is
+`UI_CHANGED`, and `--record all` records it again.
 
 ## Other questions, only when needed
 

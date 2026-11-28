@@ -883,6 +883,9 @@ test("Check --judged: Jev's verdict stands only where code verifies the evidence
   // A state is verified both ways: Jev's "no" on a control its evidence shows checked is not a fail.
   assert.equal(run(all(0.05, { e2: 1 }, state("checked")), []).outcome, "AMBIGUOUS");
   assert.equal(run(all(0.05, { e2: 1 }, state("unchecked")), []).outcome, "JUDGED_FAILED");
+  // A control that cannot carry the state shows nothing either way (MDN's theme buttons are never "selected").
+  const button = parseSnapshot('- button "Dark" [ref=e1]');
+  assert.equal(verdict(all(0.05, { e1: 1 }, state("selected")), button, { values: [] }).outcome, "AMBIGUOUS");
   // An absence is read in the full text, not in Jev's `ui` (lines cut at 200 characters).
   const long = parseSnapshot(`- paragraph [ref=e1]: ${"word ".repeat(80)}Spring Sale`);
   assert.equal(verdict(all(0.95, { e1: 1 }, { ...absence }), long, { values: ["Spring Sale"] }).outcome, "AMBIGUOUS");
@@ -899,4 +902,43 @@ test("Check --judged: Jev's verdict stands only where code verifies the evidence
   assert.equal(verdict(all(0.95, { e1: 1 }), obs, { values: ["a"], table: [["a"], ["b"]] }).outcome, "UNVERIFIABLE");
   // Unsure verdict: AMBIGUOUS, as for a fuzzy check.
   assert.equal(run(all(0.6, { e1: 1 }), ["Publications"]).outcome, "AMBIGUOUS");
+});
+
+test("Check: a cell and its column header are one answer, read over the column (issue #137)", () => {
+  const grid = (...langs: string[]) =>
+    parseSnapshot(`- grid [ref=g1]:
+  - row [ref=rg]:
+    - columnheader [ref=hg]: Participant
+  - row [ref=r0]:
+    - columnheader [ref=h1]: Name
+    - columnheader [ref=h2]:
+      - button [ref=b2]: Language ▲
+${langs.map((l, i) => `  - row [ref=r${i + 1}]:\n    - gridcell [ref=n${i}]: P${i}\n    - gridcell [ref=l${i}]: ${l}`).join("\n")}`);
+  const split = pick({ l0: 0.47, h2: 0.45, g1: 0.08 });
+  const english = { values: ["English"] };
+  const read = (a: Partial<Assessment>, ...l: string[]) => verdict(assessment(a), grid(...l), english);
+  assert.equal(read({ subject: split }, "English", "English").outcome, "PASSED");
+  // A failing column is a failure, not a split between rivals.
+  const mixed = read({ subject: split }, "English", "French");
+  assert.deepEqual(
+    [mixed.outcome, mixed.reason],
+    ["ASSERTION_FAILED", `expected "English", but the Language ▲ column shows "French"`],
+  );
+  // A blank cell does not show the value.
+  assert.equal(read({ subject: split }, "English", "").outcome, "ASSERTION_FAILED");
+  // "should not show": disproved by any one cell.
+  assert.equal(read({ ...not, subject: split }, "French", "English").outcome, "ASSERTION_FAILED");
+  assert.equal(read({ ...not, subject: split }, "French", "German").outcome, "PASSED");
+  // A matching column while the grid loads is not final.
+  const busy = parseSnapshot(grid("English").text.replace("- grid [ref=g1]:", "- grid [busy] [ref=g1]:"));
+  assert.equal(verdict(assessment({ subject: split }), busy, english).outcome, "PENDING");
+  // A header named as the area is its column too: a presence check reads its cells (AG Grid, live).
+  const presence = (...l: string[]) =>
+    read({ kind: pick({ presence: 1 }), area: pick({ g1: 0.6, h2: 0.4 }) }, ...l).outcome;
+  assert.equal(presence("English", "French"), "PASSED");
+  assert.equal(presence("French", "German"), "ASSERTION_FAILED");
+  // A header or a cell named alone keeps its own text: a check can be about the header or one cell.
+  assert.equal(verdict(assessment({ subject: pick({ h2: 1 }) }), grid("English"), { values: ["▲"] }).outcome, "PASSED");
+  assert.equal(read({ subject: pick({ l1: 1 }) }, "English", "French").outcome, "ASSERTION_FAILED");
+  assert.equal(read({ subject: pick({ l0: 1 }) }, "English", "French").outcome, "PASSED");
 });

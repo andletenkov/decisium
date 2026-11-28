@@ -1,6 +1,6 @@
 import { DEFAULTS, settings, type Settings } from "./options.ts";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import {
   capabilities,
   confidence,
@@ -42,12 +42,21 @@ export interface Resolution {
   role: string;
   name: string;
   container: string;
+  /**
+   * The object (row, card, form, dialog) it acts in, by a value the Step quotes that it shows (issue #135): the element
+   * must be inside it, a miss is resolved again only inside it, and a miss whose object is gone is reported.
+   */
+  object?: ObjectId;
   anchor?: string;
   near?: string;
   /** A check's twin (locate): its position is counted inside this, the nearest ancestor its fields alone find. */
   scope?: Resolution;
   nth?: number;
   of?: number;
+}
+interface ObjectId {
+  role: string;
+  anchor: string;
 }
 type Target = Resolution | string; // a string: a non-element answer (scroll, wait, enter, none, page, missing)
 /**
@@ -187,8 +196,7 @@ export function pin(path: string, key: string, selection: number, step: ParsedSt
   });
   t.target = [[chosen[0], 1]];
 
-  writeFileSync(path + ".tmp", formatFile(file));
-  renameSync(path + ".tmp", path);
+  writeJson(path, formatFile(file));
   return chosen[0];
 }
 
@@ -274,15 +282,37 @@ const anchors = (el: Element, hint: string, peers: Element[]) => {
   });
 };
 
+/**
+ * The object `el` acts in: its nearest ancestor that shows a value the Step quotes outside `el`'s own label (the row
+ * of "Backpack" for `I remove "Backpack"`). Identified by that value and the ancestor's role, never by its name: a row,
+ * a cell or a list item is named from its content, so its name changes with the control's own label.
+ */
+function objectOf(el: Element, hints: string[]): ObjectId | undefined {
+  for (const h of hints) {
+    const own = h.trim() ? holder(el, h) : undefined;
+    if (own && own !== el) return { role: own.role, anchor: h };
+  }
+}
+
+/** The objects on this page that `id` names: nodes of its role that show its value. */
+const objects = (id: ObjectId, among: Element[]) =>
+  lineage(among).filter((p) => p.role === id.role && holder(p, id.anchor) === p);
+/** Why `id` is not on this page, if it is not. */
+const objectGone = (id: ObjectId, among: Element[]) =>
+  objects(id, among).length ? undefined : `its ${id.role} for "${id.anchor}" is not on the page`;
+
 /** `hints`: values the Step quotes, preferred over any other text to tell `el` from same-named peers (an action's target). */
 export function resolve(el: Element, among: Element[], hints: string[] = []): Resolution {
-  const r = { role: el.role, name: el.name, container: containerOf(el) };
+  const object = objectOf(el, hints);
+  const r = { role: el.role, name: el.name, container: containerOf(el), ...(object ? { object } : {}) };
   const peers = among.filter((e) => e !== el && same(e, r));
   if (!peers.length) return r;
   const anchor = hints.find((h) => h.trim() && anchors(el, h, peers));
   if (anchor) return { ...r, anchor };
   const near = texts(el).find((t) => !peers.some((p) => texts(p).includes(t)));
   if (near) return { ...r, near };
+  // A position among identical fields is no identity to write a value into: a reorder types into the wrong one.
+  if (el.verb !== "CLICK") return r;
   const all = among.filter((e) => same(e, r));
   return { ...r, nth: all.indexOf(el), of: all.length };
 }
@@ -314,6 +344,10 @@ export function locate(el: Element, among: Element[]): Resolution {
 /** The element a Resolution names on this Observation, or why none does: exactly one must match all of it. */
 export function find(r: Resolution, among: Element[]): Element | string {
   let named = among.filter((e) => same(e, r));
+  if (r.object) {
+    const holders = objects(r.object, among);
+    named = named.filter((e) => holders.some((o) => within(e, o)));
+  }
   if (r.scope) {
     const scopes = lineage(among).filter((e) => same(e, r.scope!));
     if (scopes.length !== 1) return `${describe(r.scope)} matches ${scopes.length} elements now, needs exactly 1`;
@@ -328,9 +362,10 @@ export function find(r: Resolution, among: Element[]): Element | string {
         named.filter((q) => q !== e),
       ),
   );
+  // A position is no identity to write a value into (issue #135): a write target recorded by one is resolved again.
   const pick = (peers: Element[]) =>
     r.of !== undefined
-      ? peers.length === r.of
+      ? peers.length === r.of && peers[r.nth!]?.verb === "CLICK"
         ? peers[r.nth!]
         : undefined
       : peers.length === 1
@@ -357,7 +392,7 @@ const fail = (r: Resolution, found: number) =>
 export const describe = (t: Target): string =>
   typeof t === "string"
     ? t
-    : `${t.role}${t.name ? ` "${t.name}"` : ""}${t.container ? ` in ${t.container}` : ""}${t.anchor ? ` for "${t.anchor}"` : ""}${t.near ? ` near "${t.near}"` : ""}${t.scope ? ` in ${describe(t.scope)}` : ""}${t.of ? ` (#${t.nth! + 1} of ${t.of} identical)` : ""}`;
+    : `${t.role}${t.name ? ` "${t.name}"` : ""}${t.container ? ` in ${t.container}` : ""}${t.object && t.object.anchor !== t.anchor ? ` in its ${t.object.role} for "${t.object.anchor}"` : ""}${t.anchor ? ` for "${t.anchor}"` : ""}${t.near ? ` near "${t.near}"` : ""}${t.scope ? ` in ${describe(t.scope)}` : ""}${t.of ? ` (#${t.nth! + 1} of ${t.of} identical)` : ""}`;
 
 /** A live answer for the cassette: refs (looked up in `among`) become Resolutions. */
 const store = (
@@ -385,8 +420,11 @@ const UNREAD: Pick = { choice: "none", probabilities: { none: 1 } };
 /** A Resolution that names no single element on this Observation: the only miss a later Observation can fix. */
 class NotOnPage {
   why: string;
-  constructor(why: string) {
+  /** The object the Resolution acts in is gone too: reported, never resolved again page-wide. */
+  gone: boolean;
+  constructor(why: string, gone = false) {
     this.why = why;
+    this.gone = gone;
   }
 }
 
@@ -423,13 +461,48 @@ export function stepKey(scenario: string, labels: string[], i: number): string {
   return `${scenario}: ${labels[i]}${n > 1 ? ` (#${n})` : ""}`;
 }
 
+/** A healed Step's new recording, staged for review instead of replacing the old one (issue #135). */
+interface Repair {
+  reason: string;
+  was: Entry;
+  proposed: Entry;
+}
+/** Where a cassette's proposed repairs are exported for review: `<test>.cassette.repairs.json`. */
+export const repairsOf = (path: string) => path.replace(/(\.json)?$/, ".repairs$1");
+const readRepairs = (path: string): Record<string, Repair> =>
+  existsSync(repairsOf(path)) ? JSON.parse(readFileSync(repairsOf(path), "utf8")).entries : {};
+const writeJson = (path: string, text: string) => {
+  writeFileSync(path + ".tmp", text);
+  renameSync(path + ".tmp", path); // atomic: a crash mid-save never leaves half a file
+};
+
+/**
+ * Applies the proposed repairs whose recording is still the one they repair, and removes the repairs file. `stale`:
+ * repairs of an entry changed since (re-recorded), dropped.
+ */
+export function approve(path: string): { applied: string[]; stale: string[] } {
+  const repairs = readRepairs(path);
+  const file: File = JSON.parse(readFileSync(path, "utf8"));
+  const out = { applied: [] as string[], stale: [] as string[] };
+  for (const [key, r] of Object.entries(repairs)) {
+    const current = JSON.stringify(file.entries[key]) === JSON.stringify(r.was);
+    if (current) file.entries[key] = r.proposed;
+    out[current ? "applied" : "stale"].push(key);
+  }
+  writeJson(path, formatFile(file));
+  rmSync(repairsOf(path), { force: true });
+  return out;
+}
+
 /** Recorded resolutions per Step, in `<test>.cassette.json`. Steps are keyed by scenario, text and occurrence (stepKey). */
 export class Cassette {
   #file: File;
   #dirty = false;
+  #staged: Record<string, Repair> = {}; // this scenario's repairs, exported by save() only if it passed
   replayed = 0;
   recorded = 0;
-  healed = 0;
+  /** Repairs exported for review: by scenarios that passed their unchanged checks. */
+  repairs = 0;
   path: string;
   model: string;
   mode: RecordMode;
@@ -450,6 +523,7 @@ export class Cassette {
     const { file: old, thisRun } = this.#read();
     this.#file = { model, run, entries: this.#keep(old, thisRun) ?? {} };
     if (old && !this.#keep(old, thisRun) && mode !== "none") this.#dirty = true; // replay-only never rewrites
+    if (mode === "all") rmSync(repairsOf(path), { force: true }); // they repair recordings this run replaces
   }
 
   #read(): { file?: File; thisRun: boolean } {
@@ -469,23 +543,20 @@ export class Cassette {
 
   /**
    * The Decider for one Step: replays its recorded resolutions while each still matches exactly one element, else
-   * (from the first that does not) asks `live`. Call `done` when the Step ends. `fresh`: ask `live` from the start,
-   * a recorded Step that is replaced is still reported as healed.
+   * (from the first that does not) can ask `live` for a replacement. Recorded check elements must resolve as recorded.
+   * Call `done` when the Step ends.
    */
   step(
     key: string,
     live: Decider,
     log: (line: string) => void = () => {},
     generated: Record<string, string> = {},
-    fresh = false,
   ): Decider & {
     done(keep: boolean, success?: boolean): "replayed" | "recorded" | "healed" | undefined;
     positional(): string[];
-    /** Every answer so far came from the recording. */
-    replaying(): boolean;
   } {
     const saved = this.mode === "all" ? undefined : this.#file.entries[key];
-    const old = saved && !fresh ? mapEntry(saved, (value) => fill(value, generated)) : undefined;
+    const old = saved && mapEntry(saved, (value) => fill(value, generated));
     const now: Entry = { confidence: settings().confidence };
     const decisionStart = live.decisions?.length ?? 0;
     const recorded = (pick: Pick): Pick => ({
@@ -498,14 +569,19 @@ export class Cassette {
     const positional = new Set<string>(); // acted-on targets only a position tells apart from their twins
     let offered: { elements: Element[]; hints: string[] } | undefined; // the latest Turn's page, for acted()
     let turn = 0;
+    let miss: { binding: Resolution; why: string } | undefined; // a recorded target not on the page: Jev's evidence
     const read = new Set<"subject" | "area">(); // answers a check's verdict read: the only ones written
     const replayOnly = this.mode === "none" && !this.canAsk;
     /** `wait`: replay-only waits for a loading page to show the element (NotYet); live mode just asks Jev, who can answer "wait". */
-    const fail = (why: string, wait = false) => {
+    const fail = (why: string, { wait = false, gone = false } = {}) => {
       const stale = `the recorded resolution no longer holds: ${why}; re-record with --record new, or provide a model key so Jev resolves it again`;
+      const lost = new UiChanged(
+        `the recorded resolution no longer holds: ${why}; Jev resolves a control again only inside the object it was recorded in`,
+      );
       // Replay waits like a Playwright spec for the element of a loading page; Jev, if any, resolves it at the deadline.
       if (this.mode === "none" && old && !broken && wait)
-        throw new NotYet(new UiChanged(stale), this.canAsk ? () => fail(why) : undefined);
+        throw new NotYet(gone ? lost : new UiChanged(stale), this.canAsk && !gone ? () => fail(why) : undefined);
+      if (gone) throw lost;
       if (replayOnly)
         throw new UiChanged(
           old
@@ -536,12 +612,25 @@ export class Cassette {
         return get(old);
       } catch (why) {
         if (typeof why === "string") unsettled(); // not on the page yet: waited for (NotYet), then asked live
-        if (why instanceof NotOnPage) fail(why.why, true);
+        if (why instanceof NotOnPage) fail(why.why, { wait: true, gone: why.gone });
         else if (typeof why === "string") fail(why);
         else throw why;
         return undefined;
       }
     };
+
+    // Replay cannot replace any part of a recorded check's meaning.
+    const replayCheck = <T>(get: (e: Entry) => T, obs?: Observation): T | undefined =>
+      replay((e) => {
+        try {
+          return get(e);
+        } catch (err) {
+          if (typeof err !== "string" && !(err instanceof NotOnPage)) throw err;
+          const why = typeof err === "string" ? err : err.why;
+          const changed = new UiChanged(`the recorded check no longer resolves: ${why}; re-record with --record all`);
+          throw err instanceof NotOnPage && this.mode === "none" ? new NotYet(changed) : changed;
+        }
+      }, obs);
 
     /** Actions the answer's top target can do now (none known: undefined); the runner reads only these. */
     const can = (a: TurnAnswer, obs: Observation, keys: string[]) => {
@@ -558,10 +647,22 @@ export class Cassette {
           if ("dialog" in t) throw `turn ${i + 1} answered a browser dialog when recorded`;
           const gone = t.target.find(([k]) => typeof k === "string" && k !== "none" && k !== PAGE);
           if (gone) throw `recorded answer "${gone[0]}" is not offered now`;
+          let target: Pick;
+          try {
+            target = loadRecorded(t.target, obs.elements, t.done >= DONE_THRESHOLD ? "none" : "top");
+          } catch (why) {
+            const top = t.target[0]?.[0];
+            if (why instanceof NotOnPage && typeof top === "object") {
+              const gone = top.object && objectGone(top.object, obs.elements);
+              if (gone) throw new NotOnPage(`${why.why}; ${gone}`, true);
+              miss = { binding: top, why: why.why };
+            }
+            throw why;
+          }
           const a: TurnAnswer = {
             done: t.done,
             target: {
-              ...loadRecorded(t.target, obs.elements, t.done >= DONE_THRESHOLD ? "none" : "top"),
+              ...target,
               ...(e.pinned?.some((p) => p.turn === i + 1) ? { confirmed: true } : {}),
             },
             action: t.action && loadRecorded(t.action),
@@ -573,7 +674,19 @@ export class Cassette {
           return a;
         }, obs);
         turn = i + 1;
-        const a = r ?? (await live.turn(step, obs, recent, attempt, keys));
+        // A miss: Jev gets the old binding and why it missed, and in a known object picks among its controls only. The
+        // page may have changed since the miss (a wait), so the object is looked for again.
+        const m = r ? undefined : miss;
+        miss = undefined;
+        const object = m?.binding.object;
+        const gone = object && objectGone(object, obs.elements);
+        if (gone) throw new UiChanged(`the recorded resolution no longer holds: ${gone}`);
+        const holders = object && objects(object, obs.elements);
+        const seen = holders
+          ? { ...obs, elements: obs.elements.filter((e) => holders.some((o) => within(e, o))) }
+          : obs;
+        const prior = m && { binding: describe(m.binding), why: m.why };
+        const a = r ?? (await live.turn(step, seen, recent, attempt, keys, prior));
         // Store the action restricted to what the target can do: Jev's top action may be one it cannot (task 0067).
         const ok = can(a, obs, keys ?? []);
         const action =
@@ -694,15 +807,14 @@ export class Cassette {
           broken ??= "judged";
           return live.assess(step, obs, judged);
         }
-        const r = replay((e): Assessment => {
+        const r = replayCheck((e): Assessment => {
           if (!e.check) throw "no recorded check";
           if (!e.check.negated) throw "the check was recorded before negation was its own answer (issue #81)";
           return {
             kind: recorded(e.check.kind),
             negated: recorded(e.check.negated),
             state: recorded(e.check.state),
-            // An answer the verdict did not read is not recorded; it is never read on replay either (same kind,
-            // negation and Step), so any value stands in for it.
+            // An unread answer isn't recorded or read on replay (same kind, negation and Step).
             subject: e.check.subject ? loadRecorded(e.check.subject, obs.readable) : UNREAD,
             area: e.check.area ? loadRecorded(e.check.area, obs.areas) : UNREAD,
             ...(e.check.scoped ? { scoped: recorded(e.check.scoped) } : {}),
@@ -730,9 +842,13 @@ export class Cassette {
         if (replayOnly) return (now.intent = {}); // the Step's first question will report the missing resolution
         return (now.intent = (await live.intent?.(step, check)) ?? {});
       },
+      hasRecordedRecall: !!old?.recall,
       recall: async (step, earlier) => {
-        const r = replay((e) => {
-          if (!e.recall) throw "no recorded recall";
+        const r = replayCheck((e) => {
+          if (!e.recall) {
+            if (e.check) return UNREAD;
+            throw "no recorded recall";
+          }
           const gone = e.recall.find(([k]) => k !== "none" && !((k as string) in earlier));
           if (gone) throw `recorded earlier value "${gone[0]}" is not in this scenario now`;
           return loadRecorded(e.recall);
@@ -751,7 +867,6 @@ export class Cassette {
       },
       /** Elements this Step acted on that only their position among identical twins identifies. */
       positional: () => [...positional],
-      replaying: () => !!old && !broken,
       /**
        * `keep`: the Step's answers are worth replaying, so they are written back. `success`: the Step reached its goal;
        * only then does a heal replace a recording.
@@ -766,13 +881,17 @@ export class Cassette {
           for (const answer of ["subject", "area"] as const) if (!read.has(answer)) delete now.check[answer];
         const decisions = [...(old?.decisions ?? []), ...(live.decisions?.slice(decisionStart) ?? [])];
         if (decisions.length) now.decisions = decisions;
-        this.#file.entries[key] = mapEntry(now, (value) => templateValue(value, generated));
-        this.#dirty = true;
+        const entry = mapEntry(now, (value) => templateValue(value, generated));
         if (saved) {
-          this.healed++;
-          log(`  (cassette: healed, written back)`);
+          // A repair replaces the recording only once a person approves it (decisium approve).
+          if (JSON.stringify([entry.turns, entry.check]) !== JSON.stringify([saved.turns, saved.check])) {
+            this.#staged[key] = { reason: broken ?? "resolved again", was: saved, proposed: entry };
+            log(`  (cassette: repair proposed in ${repairsOf(this.path)} if the scenario passes)`);
+          }
           return "healed";
         }
+        this.#file.entries[key] = entry;
+        this.#dirty = true;
         this.recorded++;
         return "recorded";
       },
@@ -784,11 +903,26 @@ export class Cassette {
     return candidates(this.#file.entries[key]).map(([r, p], i) => `${i + 1}. ${describe(r)} (${Math.round(p * 100)}%)`);
   }
 
-  save() {
-    if (!this.#dirty) return;
+  /**
+   * Ends a scenario. Repairs from a passed scenario are exported for review. Returns how many were.
+   */
+  save(passed = false): number {
+    const staged = passed ? this.#staged : {};
+    const exported = Object.keys(staged).length;
+    this.#staged = {};
+    if (exported)
+      writeJson(
+        repairsOf(this.path),
+        `${JSON.stringify({ entries: { ...readRepairs(this.path), ...staged } }, null, 2)}\n`,
+      );
+    this.repairs += exported;
+    if (this.#dirty) this.#write();
+    return exported;
+  }
+
+  #write() {
     const { file, thisRun } = this.#read(); // another worker may have saved scenarios of this feature since
     this.#file.entries = { ...this.#keep(file, thisRun), ...this.#file.entries };
-    writeFileSync(this.path + ".tmp", formatFile(this.#file));
-    renameSync(this.path + ".tmp", this.path); // atomic: a crash mid-save never leaves half a cassette
+    writeJson(this.path, formatFile(this.#file));
   }
 }

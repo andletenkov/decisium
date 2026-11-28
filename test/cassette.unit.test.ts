@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
 import {
+  approve,
   Cassette,
   describe,
   find,
   pin,
   RECORD_MODES,
+  repairsOf,
   resolve,
   stableText,
   stepKey,
@@ -306,10 +308,7 @@ test("cassette: replay-only waits (NotYet) for a recorded element not on the pag
     const d = new Cassette(recorded(entry), "m", "none").step("S: x", scripted({}).live);
     await assert.rejects(ask(d), (e: unknown) => {
       assert.ok(e instanceof UiChanged, why);
-      assert.equal(
-        e.reason,
-        `the recorded resolution no longer holds: ${why}; re-record with --record new, or provide a model key so Jev resolves it again`,
-      );
+      assert.ok(e.reason.includes(why), e.reason);
       return true;
     });
   }
@@ -367,7 +366,7 @@ test("cassette: 'none' and the page are offered targets; a pinned turn replays c
   assert.equal(t2.action?.choice, "enter");
 });
 
-test("cassette: in new mode a broken replay heals live once, logs it and writes the Step back", async () => {
+test("cassette: in new mode a broken replay heals live once and proposes a repair; approve applies it (issue #135)", async () => {
   const p = recorded({ turns: [{ done: 0, target: [[{ role: "button", name: "Gone", container: "" }, 1]] }] });
   const log: string[] = [];
   const answer = { done: 0, target: sure("e2"), action: pick({ click: 0.6, type: 0.4 }) };
@@ -379,12 +378,30 @@ test("cassette: in new mode a broken replay heals live once, logs it and writes 
   assert.deepEqual(calls, ["turn", "recall"]);
   assert.deepEqual(log, [`  (cassette: healing, button "Gone" matches 0 elements now, needs exactly 1)`]);
   assert.equal(d.done(true), "healed");
-  assert.equal(c.healed, 1);
-  assert.equal(log.at(-1), "  (cassette: healed, written back)");
-  c.save();
-  // The action stored is restricted to what the button can do.
-  assert.deepEqual(read(p).entries["S: x"].turns[0].action, [["click", 0.6]]);
+  assert.match(log.at(-1)!, /repair proposed/);
+  const was = read(p).entries["S: x"];
+  assert.equal(c.save(true), 1);
+  assert.equal(c.repairs, 1);
+  // The recording stays as it was until the repair is approved.
+  assert.deepEqual(read(p).entries["S: x"], was);
+  const repair = read(repairsOf(p)).entries["S: x"];
+  assert.deepEqual(repair.was, was);
+  assert.match(repair.reason, /button "Gone" matches 0 elements/);
+  // The action proposed is restricted to what the button can do.
+  assert.deepEqual(repair.proposed.turns[0].action, [["click", 0.6]]);
+  assert.deepEqual(approve(p), { applied: ["S: x"], stale: [] });
   assert.deepEqual(read(p).entries["S: x"].turns[0].target, [[saveTarget, 1]]);
+  assert.equal(existsSync(repairsOf(p)), false);
+});
+
+test("cassette: a scenario that failed exports no repair (issue #135)", async () => {
+  const p = recorded({ turns: [{ done: 0, target: [[{ role: "button", name: "Gone", container: "" }, 1]] }] });
+  const c = new Cassette(p, "m", "new");
+  const d = c.step("S: x", scripted({ turn: { done: 0, target: sure("e2"), action: sure("click") } }).live);
+  await d.turn("x", page, []);
+  d.done(true);
+  c.save(false);
+  assert.equal(existsSync(repairsOf(p)), false);
 });
 
 test("cassette: an uncertain target stores the top three, a confident one only what covers the gate", async () => {
@@ -464,14 +481,14 @@ test("cassette: all mode re-records over a file from an earlier run, keeps this 
 
 test("cassette: in new mode an intent replays only from an unbroken recorded Step; a broken one asks live", async () => {
   const p = recorded({ intent: { exact: true } });
-  const { live, calls } = scripted({ intent: { attempt: true }, recall: sure("A") });
+  const { live, calls } = scripted({ intent: { attempt: true }, turn: { done: 1, target: sure("none") } });
   const d = new Cassette(p, "m", "new").step("S: x", live);
-  assert.deepEqual(await d.intent!("x", true), { exact: true });
-  await d.recall("x", { A: "s" });
-  assert.deepEqual(await d.intent!("x", true), { attempt: true });
+  assert.deepEqual(await d.intent!("x", false), { exact: true });
+  await d.turn("x", page, []);
+  assert.deepEqual(await d.intent!("x", false), { attempt: true });
   const none = new Cassette(tmp(), "m", "new").step("S: y", { ...live, intent: undefined } as Decider);
-  assert.deepEqual(await none.intent!("x", true), {});
-  assert.deepEqual(calls, ["recall", "intent"]);
+  assert.deepEqual(await none.intent!("x", false), {});
+  assert.deepEqual(calls, ["turn", "intent"]);
 });
 
 test("cassette: an unreadable file says which one and how to recover", () => {
@@ -884,7 +901,13 @@ const campaigns = (a: string, b: string) =>
 test("resolve and find: a value the Step quotes anchors the element to its own row, across other changes to the row", () => {
   const before = campaigns("Spring Sale Draft", "Autumn Sale Scheduled");
   const r = resolve(before[0], before, ["Spring Sale"]);
-  assert.deepEqual(r, { role: "button", name: "Open", container: "", anchor: "Spring Sale" });
+  assert.deepEqual(r, {
+    role: "button",
+    name: "Open",
+    container: "",
+    object: { role: "listitem", anchor: "Spring Sale" },
+    anchor: "Spring Sale",
+  });
   assert.equal(describe(r), `button "Open" for "Spring Sale"`);
   // The row's status changed and the rows swapped: the anchor still finds the Spring Sale button.
   const after = campaigns("Autumn Sale Scheduled", "Spring Sale Scheduled");
@@ -986,4 +1009,203 @@ test("cassette: the failed-request question goes live and is never stored; repla
   // Without a model key there is nobody to ask: the Step keeps its own outcome.
   const replayOnly = new Cassette(p, "m", "none", undefined, false).step("S: x", live);
   assert.equal(replayOnly.failure, undefined);
+});
+
+test("resolve: records the object a quoted value identifies, by that value, even without same-named peers (issue #135)", () => {
+  const obs = parseSnapshot(
+    [
+      `- dialog "Edit campaign" [ref=e1]:`,
+      `  - button "Save" [ref=e2]`,
+      `- table [ref=e3]:`,
+      `  - row [ref=e4]:`,
+      `    - cell [ref=e5]: Backpack`,
+      `    - cell [ref=e6]:`,
+      `      - button "Remove" [ref=e7]`,
+      `- button "Solo" [ref=e8]`,
+    ].join("\n"),
+  );
+  const by = (ref: string) => obs.elements.find((e) => e.ref === ref)!;
+  // A named object is already the container; a name is never its identity (a row is named from its content).
+  assert.equal(resolve(by("e2"), obs.elements, ["Save"]).object, undefined);
+  assert.deepEqual(resolve(by("e7"), obs.elements, ["Backpack", "Remove"]).object, {
+    role: "row",
+    anchor: "Backpack",
+  });
+  // Only the control's own label: not what identifies the object.
+  assert.equal(resolve(by("e7"), obs.elements, ["Remove"]).object, undefined);
+  assert.equal(resolve(by("e8"), obs.elements, ["Solo"]).object, undefined);
+});
+
+test("resolve: a write target is never bound by its position among twins (issue #135)", () => {
+  const obs = parseSnapshot(`- textbox "Note" [ref=e1]\n- textbox "Note" [ref=e2]`);
+  const r = resolve(obs.elements[1], obs.elements);
+  assert.equal(r.nth, undefined);
+  assert.equal(typeof find(r, obs.elements), "string");
+});
+
+const cart = (label: string, item = "Backpack") =>
+  parseSnapshot(
+    [
+      `- table [ref=t]:`,
+      `  - row [ref=r1]:`,
+      `    - cell [ref=c1]: ${item}`,
+      `    - cell [ref=c2]:`,
+      `      - button "${label}" [ref=b1]`,
+      `  - row [ref=r2]:`,
+      `    - cell [ref=c3]: Lamp`,
+      `    - cell [ref=c4]:`,
+      `      - button "${label}" [ref=b2]`,
+      `- button "Checkout" [ref=b3]`,
+    ].join("\n"),
+  );
+
+test("cassette: a replay miss inside a present object resolves again within that object only (issue #135)", async () => {
+  const path = tmp();
+  const step = `I remove "Backpack"`;
+  const rec = new Cassette(path, "m", "new");
+  const w = rec.step("k", scripted({ turn: { done: 0, target: sure("b1"), action: sure("click") } }).live);
+  await w.turn(step, cart("Remove"), []);
+  w.done(true);
+  rec.save();
+  let offered: string[] = [];
+  const live = {
+    turn: async (_s: string, obs: { elements: { ref: string }[] }) => {
+      offered = obs.elements.map((e) => e.ref);
+      return { done: 0, target: sure("b1"), action: sure("click") };
+    },
+  } as unknown as Decider;
+  const a = await new Cassette(path, "m", "new").step("k", live).turn(step, cart("Delete"), []);
+  assert.equal(a.target.choice, "b1");
+  assert.deepEqual(offered, ["b1"]);
+});
+
+test("cassette: a replay miss whose object is gone is reported, never guessed page-wide (issue #135)", async () => {
+  const path = tmp();
+  const step = `I remove "Backpack"`;
+  const rec = new Cassette(path, "m", "new");
+  const w = rec.step("k", scripted({ turn: { done: 0, target: sure("b1"), action: sure("click") } }).live);
+  await w.turn(step, cart("Remove"), []);
+  w.done(true);
+  rec.save();
+  const { live, calls } = scripted({ turn: { done: 0, target: sure("b2"), action: sure("click") } });
+  await assert.rejects(
+    new Cassette(path, "m", "new").step("k", live).turn(step, cart("Delete", "Tent"), []),
+    (e: Error) => e instanceof UiChanged && /row for "Backpack"/.test(e.message),
+  );
+  assert.deepEqual(calls, []);
+});
+
+/** A cassette recorded for `I remove "Backpack"` on cart("Remove"), and the step key. */
+async function recordedCart() {
+  const path = tmp();
+  const rec = new Cassette(path, "m", "new");
+  const w = rec.step("k", scripted({ turn: { done: 0, target: sure("b1"), action: sure("click") } }).live);
+  await w.turn(`I remove "Backpack"`, cart("Remove"), []);
+  w.done(true);
+  rec.save();
+  return path;
+}
+
+test("cassette: a replay miss gives Jev the old binding and why it missed (issue #135)", async () => {
+  const path = await recordedCart();
+  let prior: unknown;
+  const live = {
+    turn: async (...args: unknown[]) => {
+      prior = args[5];
+      return { done: 0, target: sure("b1"), action: sure("click") };
+    },
+  } as unknown as Decider;
+  await new Cassette(path, "m", "new").step("k", live).turn(`I remove "Backpack"`, cart("Delete"), []);
+  assert.deepEqual(prior, {
+    binding: `button "Remove" for "Backpack"`,
+    why: `button "Remove" for "Backpack" matches 0 elements now, needs exactly 1`,
+  });
+});
+
+test("find: the element must still be inside its recorded object (issue #135)", () => {
+  const before = cart("Remove");
+  const r = resolve(before.elements.find((e) => e.ref === "b1")!, before.elements, ["Backpack"]);
+  // Same unique button, now in the Lamp row only: not the Backpack row's.
+  const moved = parseSnapshot(
+    [
+      `- row [ref=r1]:`,
+      `  - cell [ref=c1]: Backpack`,
+      `- row [ref=r2]:`,
+      `  - cell [ref=c3]: Lamp`,
+      `  - button "Remove" [ref=b2]`,
+    ].join("\n"),
+  );
+  assert.equal(typeof find({ ...r, anchor: undefined }, moved.elements), "string");
+});
+
+test("find: a write target recorded by position (before issue #135) is resolved again, not typed into by position", () => {
+  const obs = parseSnapshot(`- textbox "Note" [ref=e1]\n- textbox "Note" [ref=e2]`);
+  assert.equal(typeof find({ role: "textbox", name: "Note", container: "", nth: 1, of: 2 }, obs.elements), "string");
+});
+
+test("cassette: a row named from its content still rebinds when the control is relabelled (issue #135)", async () => {
+  const named = (label: string) =>
+    parseSnapshot(
+      `- row "Backpack ${label}" [ref=r1]:\n  - cell [ref=c1]: Backpack\n  - button "${label}" [ref=b1]\n- button "Checkout" [ref=b3]`,
+    );
+  const path = tmp();
+  const rec = new Cassette(path, "m", "new");
+  const w = rec.step("k", scripted({ turn: { done: 0, target: sure("b1"), action: sure("click") } }).live);
+  await w.turn(`I remove "Backpack"`, named("Remove"), []);
+  w.done(true);
+  rec.save();
+  const { live, calls } = scripted({ turn: { done: 0, target: sure("b1"), action: sure("click") } });
+  assert.equal(
+    (await new Cassette(path, "m", "new").step("k", live).turn(`I remove "Backpack"`, named("Delete"), [])).target
+      .choice,
+    "b1",
+  );
+  assert.deepEqual(calls, ["turn"]);
+});
+
+test("approve: a repair of an entry re-recorded since is dropped as stale (issue #135)", async () => {
+  const p = recorded({ turns: [{ done: 0, target: [[{ role: "button", name: "Gone", container: "" }, 1]] }] });
+  const c = new Cassette(p, "m", "new");
+  const d = c.step("S: x", scripted({ turn: { done: 0, target: sure("e2"), action: sure("click") } }).live);
+  await d.turn("x", page, []);
+  d.done(true);
+  c.save(true);
+  const file = read(p);
+  file.entries["S: x"].turns[0].done = 0.1; // re-recorded meanwhile
+  writeFileSync(p, JSON.stringify(file));
+  assert.deepEqual(approve(p), { applied: [], stale: ["S: x"] });
+  assert.equal(read(p).entries["S: x"].turns[0].done, 0.1);
+});
+
+test("cassette: --record all drops repairs of the recordings it replaces", () => {
+  const p = tmp();
+  writeFileSync(repairsOf(p), JSON.stringify({ entries: {} }));
+  new Cassette(p, "m", "all");
+  assert.equal(existsSync(repairsOf(p)), false);
+});
+
+test("cassette: a renamed check subject needs re-recording even with the same comparison kind (issue #139)", async () => {
+  const a = {
+    kind: sure("value"),
+    negated: sure("no"),
+    state: sure("enabled"),
+    subject: sure("e4"),
+    area: sure("page"),
+  };
+  const p = tmp();
+  const rec = new Cassette(p, "m", "new");
+  const w = rec.step("S: x", scripted({ assess: a }).live);
+  await w.assess("x", page, false);
+  w.read?.(["subject"]);
+  w.done(true);
+  rec.save();
+  // Same comparison kind does not prove that the newly selected element is the same subject.
+  const now = parseSnapshot(`- list "Items" [ref=e3]:\n  - listitem "Two" [ref=e5]`);
+  const c = new Cassette(p, "m", "new");
+  const d = c.step("S: x", scripted({ assess: { ...a, subject: sure("e5") } }).live);
+  await assert.rejects(
+    d.assess("x", now, false),
+    (err: unknown) => err instanceof UiChanged && /re-record with --record all/.test(err.reason),
+  );
+  assert.equal(c.save(true), 0);
 });

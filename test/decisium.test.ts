@@ -867,6 +867,12 @@ test("runStep refuses low-confidence targets and stops when actions change nothi
   }
 });
 
+/** A Decider whose Turns answer in order. */
+const turns = (...answers: { done: number; target: Pick }[]): Decider => ({
+  ...oracle,
+  turn: async () => answers.shift()!,
+});
+
 test("runStep: nothing left to do after an action that changed the page, plus a moderate done, is DONE", async () => {
   // Fake page: clicking "Add to cart" turns it into "Remove" (like SauceDemo).
   let added = false;
@@ -879,10 +885,6 @@ test("runStep: nothing left to do after an action that changed the page, plus a 
     waitForChange: async () => false,
   };
   const none = { choice: "none", probabilities: { none: 0.8, e1: 0.2 } };
-  const turns = (...answers: { done: number; target: Pick }[]): Decider => ({
-    ...oracle,
-    turn: async () => answers.shift()!,
-  });
   assert.equal(
     (
       await runStep(
@@ -913,6 +915,62 @@ test("runStep: nothing left to do after an action that changed the page, plus a 
     "BLOCKED",
   );
 });
+
+for (const tooltip of [true, false])
+  test(`runStep: the action already performed, again, is not work left (issue #136, ${tooltip ? "a tooltip" : "no visible change"})`, async () => {
+    // The theme toggle: its effect is CSS only; at most a tooltip shows. Jev splits between doing it again and none.
+    let clicks = 0;
+    const rt: Runtime = {
+      actionStep: (run) => run(),
+      observe: async () =>
+        parseSnapshot(
+          `- button "Toggle theme" [ref=e1]\n- button "Save" [ref=e2]${clicks && tooltip ? '\n- tooltip "Toggle theme" [ref=e3]' : ""}`,
+        ),
+      execute: async () => {
+        clicks++;
+      },
+      waitForChange: async () => false,
+    };
+    const again = { choice: "e1", probabilities: { e1: 0.47, none: 0.37, e2: 0.16 } };
+    const r = await runStep(
+      "I switch to the dark theme",
+      rt,
+      turns({ done: 0, target: sure("e1") }, { done: 0.72, target: again }),
+      () => {},
+    );
+    assert.equal(r.outcome, "DONE");
+    assert.equal(clicks, 1);
+    // Another element likelier than none plus the repeat: work is left.
+    clicks = 0;
+    const other = { choice: "e2", probabilities: { e2: 0.6, e1: 0.2, none: 0.2 } };
+    const r2 = await runStep(
+      "I switch to the dark theme",
+      rt,
+      turns({ done: 0, target: sure("e1") }, { done: 0.72, target: other }, { done: 0.9, target: sure("none") }),
+      () => {},
+    );
+    assert.equal(clicks, 2);
+    assert.equal(r2.outcome, tooltip ? "DONE" : "BLOCKED"); // two actions with no visible change
+    // A confident "again" with a moderate done is acted on ("load more").
+    clicks = 0;
+    await runStep(
+      "I load all results",
+      rt,
+      turns({ done: 0, target: sure("e1") }, { done: 0.6, target: sure("e1") }, { done: 0.9, target: sure("none") }),
+      () => {},
+    );
+    assert.equal(clicks, 2);
+    // A Step that wants it again says so to done: "twice" after one click.
+    clicks = 0;
+    const r3 = await runStep(
+      "I click Toggle theme twice",
+      rt,
+      turns({ done: 0, target: sure("e1") }, { done: 0.3, target: sure("e1") }, { done: 0.9, target: sure("none") }),
+      () => {},
+    );
+    assert.equal(clicks, 2);
+    assert.equal(r3.outcome, tooltip ? "DONE" : "BLOCKED");
+  });
 
 for (const variant of ["", "?dropdown=custom"]) {
   test(`runStep sets activation period end-to-end ${variant || "(native)"}`, async () => {
@@ -1047,7 +1105,7 @@ test("cassette replays resolutions without Jev, heals or fails UI_CHANGED when t
   assert.equal(calls, 0);
   const heal = new Cassette(path, "m1", "new");
   assert.deepEqual(await go(heal, two), { outcome: "DONE", check: "PASSED", clicked: ["e9"] });
-  assert.deepEqual([heal.healed, heal.replayed, calls], [1, 1, 2]);
+  assert.deepEqual([heal.save(true), heal.replayed, calls], [1, 1, 2]);
 
   // Missing step in replay-only mode still fails; model upgrades replay recorded resolutions.
   await assert.rejects(async () => {
@@ -1063,8 +1121,8 @@ test("cassette replays resolutions without Jev, heals or fails UI_CHANGED when t
   assert.equal(calls, 0);
   const upgraded = new Cassette(path, "m2", "new");
   assert.deepEqual(await go(upgraded, two), { outcome: "DONE", check: "PASSED", clicked: ["e9"] });
-  assert.deepEqual([upgraded.healed, upgraded.replayed, calls], [1, 1, 2]);
-  upgraded.save();
+  assert.deepEqual([upgraded.save(true), upgraded.replayed, calls], [1, 1, 2]);
+  (await import("../src/cassette.ts")).approve(path);
   calls = 0;
   assert.deepEqual(await go(new Cassette(path, "m2", "none"), two), {
     outcome: "DONE",
@@ -2719,9 +2777,14 @@ test("cassette: replay is the live question without Jev, so an answer it no long
       ]),
     ) as unknown as Decider;
     const heal = new Cassette(path, "m1", "new").step("S", counting);
-    await ask(heal, false);
-    assert.ok(asked > 0, `${name}: asked live`);
-    assert.equal(heal.done(true), "healed", name);
+    if (name === "recall") {
+      await assert.rejects(ask(heal, false), (e: unknown) => e instanceof UiChanged && why.test(e.message));
+      assert.equal(asked, 0, "assertion recall cannot heal");
+    } else {
+      await ask(heal, false);
+      assert.ok(asked > 0, `${name}: asked live`);
+      assert.equal(heal.done(true), "healed", name);
+    }
     await assert.rejects(
       ask(new Cassette(path, "m1", "none").step("S", noJev), false),
       (e: unknown) => e instanceof UiChanged && why.test(e.message),
@@ -3277,4 +3340,77 @@ test("formatter summary: skipped scenarios are counted apart from failed ones (i
   const skipped = await run("test/fixtures/summary/mixed.feature:9");
   assert.match(skipped, /0\/1 scenarios passed; 1 skipped: Skips\n/);
   assert.doesNotMatch(skipped, /failed/);
+});
+
+test("runStep: a target that changed before dispatch is not acted on; the Turn is asked again (issue #135)", async () => {
+  // The page moves on its own between the Turn's read and the action: e1 now names another control.
+  let reads = 0;
+  const executed: string[] = [];
+  const rt: Runtime = {
+    actionStep: (run) => run(),
+    observe: async () =>
+      parseSnapshot(
+        reads++ === 0 ? `- button "Delete" [ref=e1]` : `- button "Archive" [ref=e1]\n- button "Delete" [ref=e2]`,
+      ),
+    stale: async () => reads === 1,
+    execute: async (a: Action) => {
+      executed.push(a.ref!);
+    },
+    waitForChange: async () => false,
+  };
+  const answers = [
+    { done: 0, target: sure("e1") },
+    { done: 0, target: sure("e2") },
+    { done: 0.9, target: sure("none") },
+  ];
+  const r = await runStep("I delete it", rt, { ...oracle, turn: async () => answers.shift()! }, () => {});
+  assert.equal(r.outcome, "DONE");
+  assert.deepEqual(executed, ["e2"]);
+});
+
+test("runStep: a target disabled before dispatch is not acted on (issue #135)", async () => {
+  let reads = 0;
+  const executed: string[] = [];
+  const rt: Runtime = {
+    actionStep: (run) => run(),
+    observe: async () =>
+      parseSnapshot(reads++ === 0 ? `- button "Pay" [ref=e1]` : `- button "Pay" [disabled] [ref=e1]`),
+    stale: async () => reads === 1,
+    execute: async (a: Action) => {
+      executed.push(a.ref!);
+    },
+    waitForChange: async () => false,
+  };
+  const answers = [
+    { done: 0, target: sure("e1") },
+    { done: 0, target: sure("none") },
+  ];
+  const r = await runStep("I pay", rt, { ...oracle, turn: async () => answers.shift()! }, () => {});
+  assert.equal(r.outcome, "BLOCKED");
+  assert.deepEqual(executed, []);
+});
+
+test("runStep: a write whose dispatch failed is not sent again (issue #135)", async () => {
+  const executed: string[] = [];
+  const rt: Runtime = {
+    actionStep: (run) => run(),
+    observe: async () => parseSnapshot(`- textbox "Amount" [ref=e1]`),
+    execute: async (a: Action) => {
+      executed.push(`${a.verb} ${a.value}`);
+      throw new Error("Timeout 5000ms exceeded");
+    },
+    waitForChange: async () => false,
+  };
+  const r = await runStep(
+    `I type "100" into the amount`,
+    rt,
+    {
+      ...oracle,
+      turn: async () => ({ done: 0, target: sure("e1"), action: sure("type") }),
+      value: async () => sure("100"),
+    },
+    () => {},
+  );
+  assert.equal(r.outcome, "ACTION_FAILED");
+  assert.deepEqual(executed, ["TYPE 100"]);
 });

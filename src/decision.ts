@@ -31,6 +31,7 @@ export const DONE_THRESHOLD = 0.8;
 /**
  * After an action that changed the page, "nothing left to do" is evidence too: with it, done needs only this much
  * (task 0007). In the corpus every such Turn with done >= 0.5 was a real success (SauceDemo cart 0.58-0.77).
+ * So is "the action already performed, again", changed page or not (issue #136: react-admin theme 0.72-0.73).
  */
 export const DONE_AFTER_ACTION = 0.5;
 /** Roles a click switches on or off; a Step that reaches the wanted state ends on it (runner.ts). */
@@ -235,6 +236,12 @@ export interface ScenarioLines {
   index: number;
 }
 
+/** What a recording knew about a Turn's target when it no longer matches the page: evidence, not an answer. */
+export interface Prior {
+  binding: string; // the recorded target, e.g. `button "Remove" in its row for "Backpack"`
+  why: string; // why it names no element now
+}
+
 /** The seam to the decision model: Jev implements it (jev.ts); tests use a scripted fake. */
 export interface Decider {
   /** Sanitized live request metadata; absent on replay/test deciders. */
@@ -242,7 +249,15 @@ export interface Decider {
   /** `recent`: this Step's actions so far, oldest first, e.g. `CLICK combobox "Activation period"`. */
   /** `attempt`: done means the user performed the actions, whether or not the app accepted them. */
   /** `keys`: the Named keys the Step's text names (readStep), offered as the page's `press <key>` actions. */
-  turn(step: string, obs: Observation, recent: string[], attempt?: boolean, keys?: string[]): Promise<TurnAnswer>;
+  /** `prior`: on a replay miss, the recorded target and why it no longer holds (issue #135). */
+  turn(
+    step: string,
+    obs: Observation,
+    recent: string[],
+    attempt?: boolean,
+    keys?: string[],
+    prior?: Prior,
+  ): Promise<TurnAnswer>;
   value(step: string, obs: Observation, el: Element, candidates: string[]): Promise<Pick>;
   /**
    * After the Step has acted: does doing `how` (a target action, e.g. "enter") on `next` belong to this Step ("this")
@@ -267,6 +282,8 @@ export interface Decider {
   /** Assertion steps, one request: what kind of check, negated or not, and which element or area. Code decides pass/fail. */
   /** `judged` (--judged, only for a check code cannot decide): also Jev's verdict, and the evidence question. */
   assess(step: string, obs: Observation, judged: boolean): Promise<Assessment>;
+  /** A recorded recall must be validated even if scenario memory is now empty. */
+  hasRecordedRecall?: boolean;
   /** Memory: which value from an earlier Step (`earlier`: value -> Step it came from) the check refers to, or "none". */
   recall(step: string, earlier: Record<string, string>): Promise<Pick>;
   /** The open browser dialog (`obs.dialog`): "accept", "dismiss", or for a prompt one of the Step's quoted values. */
