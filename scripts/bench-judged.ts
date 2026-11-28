@@ -7,6 +7,9 @@
 // Quoted variant (ADR 0001 decision): the verdict counts only with evidence code verifies. The evidence is the element
 // Jev picks as the check's subject (p >= 0.8); code reads that element's own text (so the quote is on the page) and
 // requires it to contain the check's quoted value with the comparison code uses today. No evidence: unsure.
+// Evidence variant: the same, but the evidence comes from its own question ("which elements show the text that decides
+// `check`?") over every readable element, the URL and title included. The evidence is the smallest set of top answers
+// holding p >= 0.8; any of them containing the quoted value is enough, since code, not Jev, compares the text.
 // Cost: the verdict is one more question in the assess request; measured as assess with it minus assess without it,
 // against the median live Step of runs/ (`jevCalls > 0`).
 // Usage: node --env-file=.env scripts/bench-judged.ts [--at examples/] [--limit 0] [--concurrency 4]
@@ -15,7 +18,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 import { JevDecider, jevUsage, MODEL } from "../src/jev.ts";
 import { containsValue } from "../src/check.ts";
-import { assertableText, parseSnapshot } from "../src/observation.ts";
+import { choice } from "../src/decision-provider.ts";
+import { narrow, reduceUi } from "../src/model-decider.ts";
+import { assertableText, type Element, parseSnapshot, withPage } from "../src/observation.ts";
+import { createProvider } from "../src/providers.ts";
 
 const arg = (name: string, d: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -90,6 +96,9 @@ const todo = LIMIT ? cases.slice(0, LIMIT) : cases;
 type Cached = {
   p?: number;
   quote?: string | null;
+  evidence?: string[] | null;
+  evMs?: number;
+  evT?: number;
   judgedMs: number;
   plainMs: number;
   inT: number;
@@ -100,7 +109,50 @@ const cache: Record<string, Cached> = existsSync(CACHE) ? JSON.parse(readFileSyn
 const jev = new JevDecider();
 const results: (Case & Cached)[] = [];
 let next = 0;
-const obs = (ui: string) => parseSnapshot(ui).readable;
+/** The page as the runner sees it: the URL and title as readable pseudo-elements (withPage). */
+function page(ui: string) {
+  const o = parseSnapshot(ui);
+  const url = ui.match(/^- url: (.*)$/m)?.[1];
+  return url ? withPage(o, url, ui.match(/^- title: (.*)$/m)?.[1] ?? "") : o;
+}
+const obs = (ui: string) => page(ui).readable;
+const provider = createProvider();
+const text = (e: Element) => assertableText(e) ?? e.line;
+/** The evidence question: which elements show the text that decides `check`; their texts, as code reads them. */
+async function evidence(check: string, ui: string) {
+  const o = page(ui);
+  let tokens = 0;
+  const ask = async (state: Record<string, string>, question: string, criteria: Record<string, string>) => {
+    const r = await provider.decide({ state, questions: { pick: choice(question, criteria) } }, { timeoutMs: 30000 });
+    tokens += (r.usage?.inputTokens ?? 0) + (r.usage?.outputTokens ?? 0);
+    return r.answers.pick;
+  };
+  const reduced = await reduceUi(ui, (sections) =>
+    ask(
+      { check, ...sections },
+      "Which of these sections of the page holds what `check` needs?",
+      Object.fromEntries(Object.keys(sections).map((k) => [k, `section \`${k}\``])),
+    ),
+  );
+  const state = { check, ui: reduced };
+  const q =
+    "Which element in `ui` shows the text or value that decides whether `check` holds, regardless of whether it does?";
+  const none = { none: "No element in `ui` shows it." };
+  const options = await narrow(Object.fromEntries(o.readable.map((e) => [e.ref, e.line])), none, (c) =>
+    ask(state, q, c),
+  );
+  const pick = await ask(state, q, options);
+  const ranked = Object.entries(pick.probabilities).sort((a, b) => b[1] - a[1]);
+  const set: string[] = [];
+  let mass = 0;
+  for (const [ref, p] of ranked) {
+    if (mass >= THRESHOLD) break;
+    set.push(ref);
+    mass += p;
+  }
+  const els = set.map((r) => o.readable.find((e) => e.ref === r)).filter((e): e is Element => !!e);
+  return { texts: mass >= THRESHOLD && els.length ? els.map(text) : null, tokens };
+}
 async function timed(step: string, ui: string, judged: boolean) {
   const before = { ...jevUsage },
     t0 = performance.now();
@@ -118,6 +170,14 @@ await Promise.all(
     while (next < todo.length) {
       const c = todo[next++];
       const key = `${MODEL}|${c.at}|${c.step}`;
+      if (cache[key] && !("evidence" in cache[key]))
+        try {
+          const t0 = performance.now();
+          const ev = await evidence(c.step, c.ui);
+          Object.assign(cache[key], { evidence: ev.texts, evMs: performance.now() - t0, evT: ev.tokens });
+        } catch (err) {
+          console.error(`skip evidence ${c.at} "${c.step}": ${(err as Error).message}`);
+        }
       if (!cache[key] || !("quote" in cache[key]))
         try {
           const j = await timed(c.step, c.ui, true);
@@ -162,6 +222,12 @@ const quotedVerdict = (r: Case & Cached): Verdict => {
   if (!r.quote) return "unsure";
   return containsValue(r.quote, v) === r.holds ? "right" : "wrong";
 };
+const evidenceVerdict = (r: Case & Cached): Verdict => {
+  const v = r.step.match(/"([^"]+)"/)?.[1];
+  if (!v || r.negated || (r.p ?? 0.5) < THRESHOLD) return verdict(r);
+  if (!r.evidence) return "unsure";
+  return r.evidence.some((t) => containsValue(t, v)) === r.holds ? "right" : "wrong";
+};
 const lines = [
   `# Judged-every-kind benchmark (${MODEL}, ${new Date().toISOString()})`,
   "",
@@ -174,6 +240,7 @@ const wrong: string[] = [];
 for (const [name, f] of [
   ["verdict", verdict],
   ["quoted", quotedVerdict],
+  ["evidence", evidenceVerdict],
 ] as const)
   for (const set of ["holds", "near miss"] as const) {
     const rs = results.filter((r) => r.set === set);
@@ -182,7 +249,7 @@ for (const [name, f] of [
     lines.push(`| ${name} | ${set} | ${rs.length} | ${pc(n("right"))} | ${pc(n("unsure"))} | ${pc(n("wrong"))} |`);
     for (const r of rs.filter((x) => f(x) !== "right"))
       wrong.push(
-        `- ${name} ${f(r)}, ${set}: ${r.at} "${r.step}" p=${r.p?.toFixed(2)} quote=${JSON.stringify(r.quote)}`,
+        `- ${name} ${f(r)}, ${set}: ${r.at} "${r.step}" p=${r.p?.toFixed(2)} quote=${JSON.stringify(name === "evidence" ? r.evidence : r.quote)}`,
       );
   }
 const fresh = results.filter((r) => r.judgedMs > 0);
