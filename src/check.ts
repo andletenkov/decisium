@@ -47,7 +47,7 @@ export function containsValue(actual: string, expected: string): boolean {
   );
 }
 
-const STATE_FLAG: Record<keyof typeof STATES, [flag: string, on: boolean]> = {
+export const STATE_FLAG: Record<keyof typeof STATES, [flag: string, on: boolean]> = {
   disabled: ["disabled", true],
   enabled: ["disabled", false],
   checked: ["checked", true],
