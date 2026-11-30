@@ -6,12 +6,10 @@ import {
   gate,
   GATE_TARGET_MARGIN,
   confidence,
-  DONE_AFTER_ACTION,
   DONE_THRESHOLD,
   grouped,
   TOGGLES,
   NotYet,
-  Unsettled,
   named,
   fmt,
   PAGE,
@@ -55,8 +53,6 @@ export interface Runtime {
   failedRequests?(): FailedRequest[];
   /** True when the page changed since the latest Observation (task 0066); absent: assume it did not. */
   stale?(): Promise<boolean>;
-  /** Waits until the page settles; an Observation after it is no longer `unsettled`. */
-  settle?(): Promise<void>;
 }
 
 export interface FailedRequest {
@@ -79,7 +75,7 @@ export interface StepResult {
   marginal?: string;
 }
 
-/** `ask` on `obs`, re-observing after each change while it throws NotYet, and after settling when it throws Unsettled. */
+/** `ask` on `obs`, re-observing after each change while it throws NotYet. */
 async function settled<T>(
   rt: Runtime,
   obs: Observation,
@@ -90,12 +86,6 @@ async function settled<T>(
     try {
       return [obs, await ask(obs)];
     } catch (err) {
-      // Replay does not settle after actions; Jev reads only a settled page.
-      if (err instanceof Unsettled && rt.settle) {
-        await rt.settle();
-        obs = await rt.observe();
-        continue;
-      }
       if (!(err instanceof NotYet)) throw err;
       const left = deadline - Date.now();
       if (left > 0 && (await rt.waitForChange(obs.text, left))) obs = await rt.observe();
@@ -117,17 +107,6 @@ function alreadyToggled(pick: Pick, obs: Observation, goal: boolean | undefined)
     gate({ ...pick, choice: "none", probabilities: merged }, confidence(pick).target, GATE_TARGET_MARGIN) &&
     Object.entries(merged).every(([c, p]) => c === "none" || p < merged.none)
   );
-}
-
-/** An element like `el` (role, name or text) inside a named element like `to` on `obs`; unnamed targets cannot be told apart. */
-function landed(obs: Observation, el: Element, to: Element): boolean {
-  if (!to.name) return false;
-  const id = (e: Element) => `${e.role}|${e.name || e.value}`;
-  return obs.elements.some((e) => {
-    if (id(e) !== id(el)) return false;
-    for (let p = e.parent; p; p = p.parent) if (p.role === to.role && p.name === to.name) return true;
-    return false;
-  });
 }
 
 /** The element is a toggle in the Step's wanted state, or a checked radio (radios cannot be unchecked). */
@@ -352,15 +331,22 @@ export function blockedBy(
 }
 
 /** Why a blocked Step's page lacks what it needs, if its failed requests say so (a tracker on a dead host fails too). */
-async function blockingFailure(step: string, obs: Observation, rt: Runtime, decider: Decider, log: typeof console.log) {
+async function blockingFailure(
+  step: string,
+  obs: Observation,
+  rt: Runtime,
+  decider: Decider,
+  log: typeof console.log,
+  before?: Set<FailedRequest>, // only failures after these count
+) {
   const failed = [
-    ...new Map((rt.failedRequests?.() ?? []).filter(failureOutcome).map((f) => [describeFailure(f), f])).values(),
+    ...new Map(
+      (rt.failedRequests?.() ?? [])
+        .filter((f) => failureOutcome(f) && !before?.has(f))
+        .map((f) => [describeFailure(f), f]),
+    ).values(),
   ].slice(-MAX_FAILED);
   if (!failed.length || !decider.failure) return undefined;
-  if (obs.unsettled && rt.settle) {
-    await rt.settle(); // Jev reads it live
-    obs = await rt.observe();
-  }
   const pick = await decider.failure(step, obs, failed.map(describeFailure));
   log(`  Failed request: ${fmt(pick)}`);
   return blockedBy(pick, failed);
@@ -453,13 +439,18 @@ async function act(
     return done("DONE");
   }
   const recent: string[] = []; // this Step's actions, sent to Jev so it knows what it already did
-  let unchanged = 0;
+  const failedBefore = new Set(rt.failedRequests?.() ?? []); // a failure after this Step's actions is theirs (ADR 0002)
   const performed = new Map<string, string>(); // element ref -> the action this Step performed on it
   let obs = await rt.observe();
   // A Step blocked on a page whose requests failed reports the failure, not Jev's doubt about a page without the
   // controls it needs (a record that failed to load is not an ambiguous Step).
+  // A Step that acted and ends DONE: a request that failed after its actions may be the action failing (ADR 0002).
   const end = async (outcome: StepOutcome, reason?: string, weak?: string[]): Promise<StepResult> => {
-    const f = BLOCKING.has(outcome) ? await blockingFailure(said, obs, rt, decider, log) : undefined;
+    const acted = outcome === "DONE" && recent.length > 0 && !attempt;
+    const f =
+      BLOCKING.has(outcome) || acted
+        ? await blockingFailure(said, obs, rt, decider, log, acted ? failedBefore : undefined)
+        : undefined;
     const why = f?.requests.slice(0, 3).map(describeFailure).join(", ");
     return f ? done(f.outcome, `${why}${reason ? ` (${outcome}: ${reason})` : ""}`) : done(outcome, reason, weak);
   };
@@ -483,24 +474,19 @@ async function act(
       }
       recent.push(described);
       obs = await rt.observe();
-      unchanged = 0;
       continue;
     }
 
-    try {
+    {
       let t: TurnAnswer;
       [obs, t] = await settled(rt, obs, (o) => decider.turn(said, o, recent, attempt, read.keys));
       t = { ...t, target: grouped(t.target, obs, t.action) }; // equivalent targets count as one (task 0065)
       log(
         `  Decision: done=${t.done.toFixed(2)}${t.action ? ` action: ${fmt(t.action)}` : ""} target: ${fmt(t.target)}`,
       );
+      // One completion bar before and after acting (ADR 0002): `none` means "nothing helps", not "finished".
       if (t.done >= DONE_THRESHOLD) return end("DONE");
-      if (
-        recent.length &&
-        t.done >= DONE_AFTER_ACTION &&
-        ((unchanged === 0 && t.target.choice === "none") || repeatsPerformed(t, obs, read.keys, performed))
-      )
-        return end("DONE");
+      if (recent.length && repeatsPerformed(t, obs, read.keys, performed)) return end("DONE");
       // Where the Step ends: once it has acted, the likeliest next element may be a later Step's (SauceDemo "I continue"
       // then Finish, TodoMVC typing the todo again).
       // Asked before the gate: a split between that element and "none" is the same ending (scripts/bench-owner.ts).
@@ -517,12 +503,9 @@ async function act(
       }
       if (!gate(t.target, confidence(t.target).target, GATE_TARGET_MARGIN))
         return end("AMBIGUOUS", `Jev is unsure what to do next: ${named(t.target, obs)}`);
-      // A sure "nothing left" after this Step's action changed the page ends it, whatever `done` says (issue #146:
-      // done 0.49 with the dialog gone); whether the action worked is for the checks.
+      // Nothing left once the Step acted: done; whether the action worked is for the checks (ADR 0002).
       if (t.target.choice === "none")
-        return recent.length && unchanged === 0
-          ? end("DONE")
-          : end("BLOCKED", "nothing on this screen helps do the step");
+        return recent.length ? end("DONE") : end("BLOCKED", "nothing on this screen helps do the step");
 
       const el = t.target.choice === PAGE ? undefined : obs.elements.find((e) => e.ref === t.target.choice);
       if (t.target.choice !== PAGE && !el)
@@ -537,7 +520,6 @@ async function act(
       const key = /^press (.+)$/.exec(how)?.[1];
       let action: Action;
       let described: string;
-      let dropOn: Element | undefined;
       if (!el) {
         action = key ? { verb: "PRESS", value: key } : { verb: VERBS[how] };
         described = key ? `PRESS ${key}` : action.verb;
@@ -556,7 +538,7 @@ async function act(
           if (!gate(d, confidence(d).target, GATE_TARGET_MARGIN) || d.choice === "none")
             return end("AMBIGUOUS", `Jev is unsure where to drop ${el.line}: ${named(d, obs)}`);
           action.to = d.choice;
-          const to = (dropOn = [...obs.readable, ...obs.areas].find((e) => e.ref === d.choice)!);
+          const to = [...obs.readable, ...obs.areas].find((e) => e.ref === d.choice)!;
           onto = ` onto ${to.role} "${to.name || to.value.slice(0, 60)}"`;
         }
         if (action.verb === "TYPE" || action.verb === "SELECT" || action.verb === "UPLOAD") {
@@ -606,26 +588,12 @@ async function act(
         performed.set(el.ref, how);
       }
 
-      let next = await rt.observe();
-      // An effect can land a task or a request later (replay does not settle after actions): wait for it before calling
-      // the action ineffective. Returns at once on a page with nothing pending.
-      if (changes(before, next, action.ref) === "no visible change" && (await rt.waitForChange(next.text)))
-        next = await rt.observe();
-      // Still none on an unsettled page: its pending request may be the effect (issue #146).
-      if (next.unsettled && rt.settle && changes(before, next, action.ref) === "no visible change") {
-        await rt.settle();
-        next = await rt.observe();
-      }
-      // What the action changed, for Jev's next `done` (task 0066: under-confident after working actions).
+      const next = await rt.observe();
+      // What the action changed, context for Jev's next answer (task 0066); never an outcome (ADR 0002).
       const effect = changes(before, next, action.ref);
       log(`  Effect: ${effect}`);
       if (t.target.confirmed) return end("DONE");
       recent.push(`${described} -> ${effect}`);
-      // Drag effect check (task 0065): Jev's done stayed 0.57-0.73 with the item shown in its new list, any wording.
-      if (action.verb === "DRAG" && el && dropOn && !landed(obs, el, dropOn) && landed(next, el, dropOn)) {
-        log(`  Drag: ${el.line} is now in ${dropOn.role} "${dropOn.name}"`);
-        return end("DONE");
-      }
       const box =
         action.verb === "CLICK"
           ? next.elements.find((e) => e.ref === action.ref && toggled(e, read.toggle))
@@ -634,16 +602,7 @@ async function act(
         log(`  Toggle: ${box.line}`);
         return end("DONE");
       }
-      // By the effect, not the raw text: focus alone ([active]) is no change (task 0067, false DONE on the hover menu).
-      unchanged = effect === "no visible change" ? unchanged + 1 : 0;
-      if (unchanged >= 2) return end("BLOCKED", `the page did not change after two actions (last: ${described})`);
       obs = next;
-    } catch (err) {
-      // A question after the Turn's own could not be answered on an unsettled page (issue #133): the Turn again.
-      if (!(err instanceof Unsettled) || !rt.settle) throw err;
-      await rt.settle();
-      obs = await rt.observe();
-      turn--;
     }
   }
   return end("STEP_TIMEOUT", `not done after ${maxTurns} actions (${recent.join(", ")})`);

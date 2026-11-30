@@ -836,7 +836,7 @@ test("idle page: a failing check and WAIT give up at once instead of waiting the
   }
 });
 
-test("runStep refuses low-confidence targets and stops when actions change nothing", async () => {
+test("runStep refuses low-confidence targets; a sure repeat with no effect is bounded by maxTurns (ADR 0002)", async () => {
   const b = await Browser.open(APP);
   const ref = async (name: string) => (await b.observe()).elements.find((e) => e.name === name)!.ref;
   try {
@@ -855,13 +855,13 @@ test("runStep refuses low-confidence targets and stops when actions change nothi
 
     const draft = await ref("Save draft"); // clicking it changes nothing on the page
     const noop: Decider = { ...oracle, turn: async () => ({ done: 0, target: sure(draft) }) };
-    assert.equal((await runStep("Save the draft", b, noop, () => {})).outcome, "BLOCKED");
+    assert.equal((await runStep("Save the draft", b, noop, () => {})).outcome, "STEP_TIMEOUT");
 
     const scrolling: Decider = {
       ...oracle,
       turn: async () => ({ done: 0, target: sure("page"), action: sure("scroll down") }),
     };
-    assert.equal((await runStep("Load more", b, scrolling, () => {})).outcome, "BLOCKED"); // nothing more loads
+    assert.equal((await runStep("Load more", b, scrolling, () => {})).outcome, "STEP_TIMEOUT"); // nothing more loads
   } finally {
     await b.close();
   }
@@ -928,7 +928,7 @@ test("runStep: nothing left to do after an action that changed the page is DONE,
     (await runStep("I add the backpack to the cart", rt, turns({ done: 0.7, target: none }), () => {})).outcome,
     "BLOCKED",
   );
-  // An action with no visible effect: "none" is still a missing control.
+  // An action with no visible effect: the page diff judges nothing; the checks do (ADR 0002).
   const still: Runtime = { ...rt, observe: async () => parseSnapshot(`- button "Add to cart" [ref=e1]`) };
   assert.equal(
     (
@@ -939,7 +939,7 @@ test("runStep: nothing left to do after an action that changed the page is DONE,
         () => {},
       )
     ).outcome,
-    "BLOCKED",
+    "DONE",
   );
 });
 
@@ -977,7 +977,7 @@ for (const tooltip of [true, false])
       () => {},
     );
     assert.equal(clicks, 2);
-    assert.equal(r2.outcome, tooltip ? "DONE" : "BLOCKED"); // two actions with no visible change
+    assert.equal(r2.outcome, "DONE"); // no page diff judges it (ADR 0002)
     // A confident "again" with a moderate done is acted on ("load more").
     clicks = 0;
     await runStep(
@@ -996,7 +996,7 @@ for (const tooltip of [true, false])
       () => {},
     );
     assert.equal(clicks, 2);
-    assert.equal(r3.outcome, tooltip ? "DONE" : "BLOCKED");
+    assert.equal(r3.outcome, "DONE");
   });
 
 for (const variant of ["", "?dropdown=custom"]) {
@@ -2023,9 +2023,12 @@ test('secret placeholders: a doc string or table cell "$NAME" is one too, at run
   const { mkdtempSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const path = `${mkdtempSync(`${tmpdir()}/lint-`)}/s.feature`;
-  writeFileSync(path, `Feature: f\n  Scenario: s\n    When I fill in the form:\n      | Password | $PW |\n`);
+  writeFileSync(
+    path,
+    `Feature: f\n  Scenario: s\n    When I fill in the form:\n      | Password | $PW |\n    Then "Saved" should appear\n`,
+  );
   assert.match(
-    lint(path, { PW: "x" }),
+    lint(path, { PW: "x" }).text,
     /secrets \(from the environment, never sent to Jev\): \$PW\n[\s\S]*No warnings\./,
   );
 });
@@ -2222,15 +2225,11 @@ test("gestures: double-click, right-click and drag by Jev's gesture answer; drag
       (await b.observe()).elements.some((e) => e.name === "Delete"),
       "the custom context menu is open",
     );
-    // Jev never says done after the drop (task 0065: 0.57-0.73 live): code sees the item in the target list.
-    const stubborn: Decider = {
-      ...once("Fix bug", "drag", "Done"),
-      turn: async (_s, o) => ({ done: 0.6, action: sure("drag"), target: sure(by(o, "Fix bug").ref) }),
-    };
+    // Where the item landed is for a check (ADR 0002).
     const lines: string[] = [];
-    assert.equal((await runStep("I drag Fix bug to Done", b, stubborn, (l) => lines.push(l))).outcome, "DONE");
+    const drag = once("Fix bug", "drag", "Done");
+    assert.equal((await runStep("I drag Fix bug to Done", b, drag, (l) => lines.push(l))).outcome, "DONE");
     assert.equal(lines.filter((l) => /Execute: DRAG/.test(l)).length, 1);
-    assert.ok(lines.some((l) => /Drag: .* is now in list "Done"/.test(l)));
     assert.match((await b.observe()).areas.find((e) => e.name === "Done")!.text, /Fix bug/);
     await b.execute({ verb: "TYPE", ref: by(await b.observe(), "Volume").ref, value: "75" });
     assert.equal(await status(), "Volume 75");
@@ -2679,28 +2678,6 @@ test("a clear Step that quotes nothing types \"\" without asking Jev the value (
   assert.equal(done[0]?.value, "");
 });
 
-test("an action whose only effect is focus is no change: a later unsure 'none' is not DONE (task 0067, hover menu)", async () => {
-  let clicked = false;
-  const rt: Runtime = {
-    actionStep: (run) => run(),
-    observe: async () => parseSnapshot(`- button "Products"${clicked ? " [active]" : ""} [ref=e1]`),
-    execute: async () => {
-      clicked = true;
-    },
-    waitForChange: async () => false,
-  };
-  let n = 0;
-  const jev: Decider = {
-    ...oracle,
-    turn: async () =>
-      n++ === 0
-        ? { done: 0.02, target: sure("e1"), action: sure("click") }
-        : { done: 0.52, target: { choice: "none", probabilities: { none: 0.52, e1: 0.39 } } },
-  };
-  const r = await runStep("I open the Products menu", rt, jev, () => {});
-  assert.notEqual(r.outcome, "DONE");
-});
-
 test("cassette: a live action the target cannot do is not stored, so replay still holds (task 0067)", async () => {
   const { mkdtempSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
@@ -2728,74 +2705,6 @@ test("cassette: a live action the target cannot do is not stored, so replay stil
     })
     .turn("I subscribe", obs, []);
   assert.deepEqual(Object.keys(a.action!.probabilities), ["click"]);
-});
-
-test("cassette: a recorded answer that ends the Step waits for an unsettled page", async () => {
-  const { mkdtempSync } = await import("node:fs");
-  const { tmpdir } = await import("node:os");
-  const { Cassette } = await import("../src/cassette.ts");
-  const { Unsettled } = await import("../src/decision.ts");
-  const obs = parseSnapshot(`- button "Upload files" [ref=e1]`);
-  const path = `${mkdtempSync(`${tmpdir()}/cas-`)}/t.cassette.json`;
-  const rec = new Cassette(path, "m1", "new");
-  const d = rec.step("S", { ...oracle, turn: async () => ({ done: 0.49, target: sure("none") }) });
-  await d.turn("I pick it", obs, []);
-  d.done(true);
-  rec.save();
-  const replay = new Cassette(path, "m1", "none").step("S", oracle);
-  await assert.rejects(replay.turn("I pick it", { ...obs, unsettled: true }, []), Unsettled);
-  assert.equal((await replay.turn("I pick it", obs, [])).target.choice, "none"); // same Turn, once settled
-});
-
-test("runStep on replay: a pending action's effect is waited for, and the action is performed once (issue #146)", async () => {
-  const { mkdtempSync } = await import("node:fs");
-  const { tmpdir } = await import("node:os");
-  const { Cassette } = await import("../src/cassette.ts");
-  const path = `${mkdtempSync(`${tmpdir()}/cas-`)}/t.cassette.json`;
-  // The dialog closes only once its request returns (settle); until then the page shows it open.
-  let clicks = 0;
-  let settled = false;
-  const rt: Runtime = {
-    actionStep: (run) => run(),
-    observe: async () => {
-      // While pending, the dialog's Cancel is disabled: a visible change, so only the cassette can wait for the rest.
-      const pending = clicks > 0 && !settled;
-      const o = parseSnapshot(
-        clicks && settled
-          ? `- button "Browse files" [ref=e2]`
-          : `- dialog "Add a source":\n  - button "Upload files" [ref=e1]\n  - button "Cancel"${pending ? " [disabled]" : ""} [ref=e3]`,
-      );
-      return pending ? { ...o, unsettled: true } : o;
-    },
-    execute: async () => {
-      clicks++;
-      settled = false;
-    },
-    settle: async () => {
-      settled = true;
-    },
-    waitForChange: async () => false,
-  };
-  const record = new Cassette(path, "m1", "new");
-  const answers = [
-    { done: 0, target: sure("e1") },
-    { done: 0.49, target: sure("none") },
-  ];
-  const d = record.step("S", { ...oracle, turn: async () => answers.shift()! });
-  await runStep(
-    "I pick Upload files",
-    { ...rt, observe: async () => ({ ...(await rt.observe()), unsettled: undefined }) },
-    d,
-    () => {},
-  );
-  d.done(true);
-  record.save();
-  clicks = 0;
-  const replay = new Cassette(path, "m1", "none").step("S", oracle);
-  const r = await runStep("I pick Upload files", rt, replay, () => {});
-  assert.equal(r.outcome, "DONE");
-  assert.equal(clicks, 1);
-  assert.ok(settled);
 });
 
 test("cassette: replay is the live question without Jev, so an answer it no longer offers heals, or is UI_CHANGED at once", async () => {
@@ -3281,8 +3190,55 @@ test("lint: a mistyped Decisium tag is a warning on its scenario", async () => {
   const { mkdtempSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const path = `${mkdtempSync(`${tmpdir()}/lint-`)}/t.feature`;
-  writeFileSync(path, 'Feature: t\n\n  @url:http://x @viewprot:390x844\n  Scenario: s\n    When I click "Go"\n');
-  assert.match(lint(path, {}), /⚠ @viewprot:390x844: unknown tag, did you mean @viewport:\?[\s\S]*1 warning\./);
+  writeFileSync(
+    path,
+    'Feature: t\n\n  @url:http://x @viewprot:390x844\n  Scenario: s\n    When I click "Go"\n    Then "Gone" should appear\n',
+  );
+  assert.match(lint(path, {}).text, /⚠ @viewprot:390x844: unknown tag, did you mean @viewport:\?[\s\S]*1 warning\./);
+});
+
+test("runStep: a request that failed after the Step's action is asked about, not one from before; an Attempt is not (ADR 0002)", async () => {
+  const old = { request: "GET /api/old", status: 500 };
+  const save = { request: "POST /api/save", status: 500 };
+  for (const attempt of [false, true]) {
+    const failed: { request: string; status?: number }[] = [old];
+    const rt: Runtime = {
+      actionStep: (run) => run(),
+      observe: async () => parseSnapshot(`- button "Save" [ref=e1]`),
+      execute: async () => void failed.push(save),
+      waitForChange: async () => false,
+      failedRequests: () => [...failed],
+    };
+    const asked: string[][] = [];
+    const jev: Decider = {
+      ...turns({ done: 0, target: sure("e1") }, { done: 0.95, target: sure("none") }),
+      failure: async (_s, _o, f) => {
+        asked.push(f);
+        return sure("r0");
+      },
+    };
+    const r = await runStep("I save it", rt, jev, () => {}, attempt);
+    assert.equal(r.outcome, attempt ? "DONE" : "APP_ERROR");
+    assert.deepEqual(asked, attempt ? [] : [["POST /api/save -> 500"]]);
+  }
+});
+
+test("lint: a Scenario that ends with unchecked actions is an error, with an unchecked Attempt a warning (ADR 0002)", async () => {
+  const { lint } = await import("../src/lint.ts");
+  const { mkdtempSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const path = `${mkdtempSync(`${tmpdir()}/lint-`)}/t.feature`;
+  const at = (steps: string) => {
+    writeFileSync(path, `Feature: t\n  Scenario: s\n${steps}`);
+    return lint(path, {});
+  };
+  const action = at('    When I click "Go"\n    Then "Gone" should appear\n    When I click "Back"\n');
+  assert.equal(action.errors, 1);
+  assert.match(action.text, /✖ the Scenario ends with actions no check follows/);
+  const attempt = at('    When I try to click "Go"\n');
+  assert.equal(attempt.errors, 0);
+  assert.match(attempt.text, /⚠ the Scenario ends with an Attempt/);
+  assert.equal(at('    When I click "Go"\n    Then "Gone" should appear\n').errors, 0);
 });
 
 test("runStep: blocked on a page whose requests failed is APP_ERROR (5xx), RATE_LIMITED (429) or NETWORK_ERROR", async () => {

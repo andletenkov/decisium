@@ -32,8 +32,9 @@ get no response. A cancelled request is not a failure, and a new page starts wit
 - Every Step reports them (`failedRequests` in `trace.jsonl`), and a failed Step's reason ends with
   `Failed requests since the page loaded: GET https://api.example.com/records/42 -> 500`. Each request is listed
   once, the latest 20; query values named like a key, token, secret, signature, auth or password show as `***`.
-- When an Action step is blocked (it would end `AMBIGUOUS`, `BLOCKED`, `ELEMENT_NOT_FOUND` or `STEP_TIMEOUT`) and some
-  of those requests answered 5xx, 429 or nothing, Jev is asked which of them, if any, was for what the Step needs. A
+- When an Action step is blocked (it would end `AMBIGUOUS`, `BLOCKED`, `ELEMENT_NOT_FOUND` or `STEP_TIMEOUT`), or
+  ends `DONE` after acting while requests made after its actions failed (not for an Attempt), and some of those
+  requests answered 5xx, 429 or nothing, Jev is asked which of them, if any, was for what the Step needs. A
   tracker on a dead host fails on many sites and is not the Step's. Jev's confidence in all the requests together,
   against none, decides whether they blocked the Step, so several failed requests the Step needs do not split it
   below the bar. The kind holding most of it sets the outcome: 5xx `APP_ERROR`, 429 `RATE_LIMITED`, no response

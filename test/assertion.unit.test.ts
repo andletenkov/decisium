@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
 import { Cassette, UiChanged } from "../src/cassette.ts";
-import { type Assessment, type Decider, type Pick, Unsettled } from "../src/decision.ts";
+import type { Assessment, Decider, Pick } from "../src/decision.ts";
 import { executeStep } from "../src/execute.ts";
 import { parseSnapshot, type Observation } from "../src/observation.ts";
 import { runAssertion, type Runtime } from "../src/runner.ts";
@@ -460,25 +460,17 @@ test("runAssertion --judged: code decides first; Jev judges, with verified evide
   assert.equal(m.assessed, 1);
 });
 
-test("runAssertion --judged: evidence still missing once the page is idle is judged, settled like every look", async () => {
+test("runAssertion --judged: evidence still missing once the page is idle is judged", async () => {
   const asked: unknown[] = [];
-  let unsettled = true;
   const d = model();
   const assess = d.assess;
-  // The area stays missing (PENDING); Jev judges only at the end. Its first answer needs a settled page (replay).
+  // The area stays missing (PENDING); Jev judges only at the end.
   d.assess = async (step, obs, judged) => {
-    if (judged && unsettled) {
-      unsettled = false;
-      throw new Unsettled();
-    }
     asked.push(judged);
     const a = await assess(step, obs, false);
     return judged ? { ...a, judged: 0.95, evidence: sure("e3") } : a;
   };
-  let settles = 0;
-  const rt = { ...screens(loading, loading), settle: async () => void settles++ };
-  assert.equal((await runAssertion(ABSENT, rt, d, () => {}, true)).outcome, "JUDGED_PASSED");
-  assert.equal(settles, 1);
+  assert.equal((await runAssertion(ABSENT, screens(loading, loading), d, () => {}, true)).outcome, "JUDGED_PASSED");
   assert.deepEqual(asked, [false, true]);
 });
 

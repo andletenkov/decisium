@@ -117,10 +117,14 @@ export function warnings(
   return out;
 }
 
-/** The explanation of one feature file, for people. */
-export function lint(path: string, env: Record<string, string | undefined> = process.env): string {
+/** The explanation of one feature file, for people; `errors`: Scenarios that prove nothing (ADR 0002). */
+export function lint(
+  path: string,
+  env: Record<string, string | undefined> = process.env,
+): { text: string; errors: number } {
   const out = [path];
   let flagged = 0;
+  let errors = 0;
   for (const s of parseFeature(readFileSync(path, "utf8"), path)) {
     out.push("", `  Scenario: ${s.name}${s.url ? `  (${s.url})` : ""}`);
     for (const problem of tagProblems(s)) {
@@ -155,7 +159,28 @@ export function lint(path: string, env: Record<string, string | undefined> = pro
       }
       before.push(step);
     }
+    // An action judges no effect of its own (ADR 0002): only a check after it can fail the Scenario.
+    const unchecked = s.steps.slice(s.steps.findLastIndex((st) => st.kind === "assertion") + 1);
+    if (unchecked.some((st) => st.kind === "action")) {
+      out.push(
+        `${" ".repeat(7)}✖ the Scenario ends with actions no check follows: add a Then that verifies their effect`,
+      );
+      errors++;
+    } else if (unchecked.length) {
+      out.push(
+        `${" ".repeat(7)}⚠ the Scenario ends with an Attempt no check follows: add a Then that verifies the outcome`,
+      );
+      flagged++;
+    }
   }
-  out.push("", flagged ? `${flagged} warning${flagged > 1 ? "s" : ""}.` : "No warnings.");
-  return out.join("\n");
+  out.push(
+    "",
+    [
+      errors ? `${errors} error${errors > 1 ? "s" : ""}.` : "",
+      flagged ? `${flagged} warning${flagged > 1 ? "s" : ""}.` : errors ? "" : "No warnings.",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+  return { text: out.join("\n"), errors };
 }

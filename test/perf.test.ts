@@ -80,20 +80,13 @@ test("perf tally splits settle by what held it", async () => {
   assert.ok((perf["settle:requests:fetch"] ?? 0) > 0 && perf["after:CLICK"] > 0 && perf["perform:CLICK"] >= 0);
 });
 
-test("replay: waitForChange sees a change that lands well after the click, not the click's own focus", async () => {
+test("replay: the next read of the page waits for the request a click started (ADR 0002)", async () => {
   const b = await Browser.open(url);
   b.replay = true;
   try {
     const obs = await b.observe();
-    await b.execute({ verb: "CLICK", ref: obs.elements.find((e) => e.name === "Much later")!.ref });
-    // From a snapshot after the click, so its own focus ([active]) is no change; the timer is long enough to fire
-    // after that snapshot even on a loaded machine.
-    const since = (await b.observe()).text;
-    assert.doesNotMatch(since, /much later/);
-    assert.equal(await b.waitForChange(since), true);
-    assert.match((await b.observe()).text, /much later/);
-    // No time bound: the faster polling of PR #60 gains ~100 ms here, too little to tell from a slow CI runner
-    // (140 ms there, 60-90 ms locally). scripts/replay-bench.ts measures replay speed.
+    await b.execute({ verb: "CLICK", ref: obs.elements.find((e) => e.name === "Load")!.ref });
+    assert.match((await b.observe()).text, /loaded/);
   } finally {
     await b.close();
   }

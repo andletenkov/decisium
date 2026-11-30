@@ -591,6 +591,8 @@ export class Browser {
   }
 
   async observe(): Promise<Observation> {
+    // Whoever reads the page waits for the last action's effect, live and on replay alike (ADR 0002).
+    if (this.unsettled) await this.settle();
     const t0 = Date.now();
     try {
       return await this.observeNow();
@@ -615,7 +617,7 @@ export class Browser {
       this.dialog,
     );
     const loading = this.loading();
-    return (this.last = { ...obs, ...(loading ? { loading } : {}), ...(this.unsettled ? { unsettled: true } : {}) });
+    return (this.last = { ...obs, ...(loading ? { loading } : {}) });
   }
 
   /**
@@ -968,8 +970,7 @@ export class Browser {
       });
       this.tally(`perform:${verb}`, t);
     }
-    // Replay works like a Playwright spec: no wait after an action. The next Turn waits for its recorded target (NotYet),
-    // a check retries until it passes or the page goes idle (runAssertion), as expect() does.
+    // Replay works like a Playwright spec: no wait after an action; the next read of the page waits (observe).
     if (this.replay) {
       this.unsettled = true;
       return;
