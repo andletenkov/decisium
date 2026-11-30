@@ -3197,32 +3197,33 @@ test("lint: a mistyped Decisium tag is a warning on its scenario", async () => {
   assert.match(lint(path, {}).text, /⚠ @viewprot:390x844: unknown tag, did you mean @viewport:\?[\s\S]*1 warning\./);
 });
 
-test("runStep: a request that failed after the Step's action is asked about, not one from before; an Attempt is not (ADR 0002)", async () => {
-  const old = { request: "GET /api/old", status: 500 };
-  const save = { request: "POST /api/save", status: 500 };
-  for (const attempt of [false, true]) {
-    const failed: { request: string; status?: number }[] = [old];
-    const rt: Runtime = {
-      actionStep: (run) => run(),
-      observe: async () => parseSnapshot(`- button "Save" [ref=e1]`),
-      execute: async () => void failed.push(save),
-      waitForChange: async () => false,
-      failedRequests: () => [...failed],
-    };
-    const asked: string[][] = [];
-    const jev: Decider = {
-      ...turns({ done: 0, target: sure("e1") }, { done: 0.95, target: sure("none") }),
-      failure: async (_s, _o, f) => {
-        asked.push(f);
-        return sure("r0");
-      },
-    };
-    const r = await runStep("I save it", rt, jev, () => {}, attempt);
-    assert.equal(r.outcome, attempt ? "DONE" : "APP_ERROR");
-    assert.deepEqual(asked, attempt ? [] : [["POST /api/save -> 500"]]);
-  }
+test("executeStep: a failing check names the actions it was the first to verify (ADR 0002)", async () => {
+  const { executeStep } = await import("../src/execute.ts");
+  const rt: Runtime = {
+    actionStep: (run) => run(),
+    observe: async () => parseSnapshot(`- button "Save" [ref=e1]`),
+    execute: async () => {},
+    waitForChange: async () => false,
+  };
+  const unchecked: string[] = [];
+  const ctx = { rt, key: "k", arg: {}, earlier: {}, unchecked, log: () => {} };
+  const act = { ...oracle, turn: async () => ({ done: 0.9, target: sure("none") }) };
+  await executeStep("I save it", { ...ctx, live: act, kind: "action" });
+  const absent: Decider = {
+    ...oracle,
+    assess: async () => ({
+      kind: sure("presence"),
+      negated: sure("no"),
+      subject: sure("none"),
+      area: sure("page"),
+      state: sure("disabled"),
+    }),
+  };
+  const r = await executeStep('"Saved" should appear', { ...ctx, live: absent, kind: "assertion" });
+  assert.notEqual(r.outcome, "PASSED");
+  assert.match(r.reason ?? "", /Actions since the last check: I save it$/);
+  assert.deepEqual(unchecked, []);
 });
-
 test("lint: a Scenario that ends with unchecked actions is an error, with an unchecked Attempt a warning (ADR 0002)", async () => {
   const { lint } = await import("../src/lint.ts");
   const { mkdtempSync, writeFileSync } = await import("node:fs");

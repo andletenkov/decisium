@@ -65,19 +65,23 @@ test("images and other non-rendering requests never hold settle, live or replay"
   }
 });
 
-test("replay: actions do not wait for the page to settle (like a Playwright spec); live ones do", async () => {
-  for (const [verb, name] of [
-    ["TYPE", "name"],
-    ["CLICK", "Load"],
-  ] as const) {
-    assert.equal((await timed(true, verb, name)).perf[`after:${verb}`], undefined);
-    assert.notEqual((await timed(false, verb, name)).perf[`after:${verb}`], undefined);
+test("actions do not wait for the page to settle, live or replayed; the next read does (ADR 0002)", async () => {
+  for (const replay of [true, false]) {
+    const { ms, perf } = await timed(replay, "CLICK", "Load");
+    assert.ok(ms < 500, `click took ${ms} ms (replay=${replay})`);
+    assert.equal(perf["settle:requests:fetch"], undefined);
   }
 });
 
 test("perf tally splits settle by what held it", async () => {
-  const { perf } = await timed(false, "CLICK", "Load");
-  assert.ok((perf["settle:requests:fetch"] ?? 0) > 0 && perf["after:CLICK"] > 0 && perf["perform:CLICK"] >= 0);
+  const b = await Browser.open(url);
+  try {
+    await b.execute({ verb: "CLICK", ref: (await b.observe()).elements.find((e) => e.name === "Load")!.ref });
+    await b.observe();
+    assert.ok((b.perf["settle:requests:fetch"] ?? 0) > 0 && b.perf["perform:CLICK"] >= 0);
+  } finally {
+    await b.close();
+  }
 });
 
 test("replay: the next read of the page waits for the request a click started (ADR 0002)", async () => {

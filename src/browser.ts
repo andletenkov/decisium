@@ -357,7 +357,8 @@ export class Browser {
     try {
       return await run();
     } finally {
-      while (this.open) {
+      // A dialog the last action opens is part of its effect: read once the page settled, like any read.
+      while ((await this.catchUp(), this.open)) {
         const d = this.dialog!;
         await execute({ verb: "DISMISS" });
         log(`  Dialog: ${d.type} "${d.message}" was still open when the Step ended: dismissed`);
@@ -591,8 +592,7 @@ export class Browser {
   }
 
   async observe(): Promise<Observation> {
-    // Whoever reads the page waits for the last action's effect, live and on replay alike (ADR 0002).
-    if (this.unsettled) await this.settle();
+    await this.catchUp();
     const t0 = Date.now();
     try {
       return await this.observeNow();
@@ -635,7 +635,12 @@ export class Browser {
     if (n) return `the page is still loading (${n === 1 ? "a request is" : `${n} requests are`} in flight)`;
   }
 
-  private unsettled = false; // acted on without settle() since (replay)
+  private unsettled = false; // acted on without settle() since
+
+  /** Whoever reads the page waits for the last action's effect, live and on replay alike, by the live rules (ADR 0002). */
+  private async catchUp(): Promise<void> {
+    if (this.unsettled) await this.settle(true, false);
+  }
   private stamp?: string; // frameSignals' stamp when the latest Observation was read
 
   /** The DOM changed since the latest Observation (task 0066): the page moved on its own before an action. */
@@ -970,14 +975,8 @@ export class Browser {
       });
       this.tally(`perform:${verb}`, t);
     }
-    // Replay works like a Playwright spec: no wait after an action; the next read of the page waits (observe).
-    if (this.replay) {
-      this.unsettled = true;
-      return;
-    }
-    const t0 = Date.now();
-    await this.settle();
-    this.tally(`after:${verb}`, t0);
+    // No wait after an action, live or replayed: the next read of the page waits for its effect (observe, ADR 0002).
+    this.unsettled = true;
   }
 
   private async perform({ verb, ref, to, value = "" }: Action): Promise<void> {

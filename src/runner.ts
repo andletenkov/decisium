@@ -331,20 +331,9 @@ export function blockedBy(
 }
 
 /** Why a blocked Step's page lacks what it needs, if its failed requests say so (a tracker on a dead host fails too). */
-async function blockingFailure(
-  step: string,
-  obs: Observation,
-  rt: Runtime,
-  decider: Decider,
-  log: typeof console.log,
-  before?: Set<FailedRequest>, // only failures after these count
-) {
+async function blockingFailure(step: string, obs: Observation, rt: Runtime, decider: Decider, log: typeof console.log) {
   const failed = [
-    ...new Map(
-      (rt.failedRequests?.() ?? [])
-        .filter((f) => failureOutcome(f) && !before?.has(f))
-        .map((f) => [describeFailure(f), f]),
-    ).values(),
+    ...new Map((rt.failedRequests?.() ?? []).filter(failureOutcome).map((f) => [describeFailure(f), f])).values(),
   ].slice(-MAX_FAILED);
   if (!failed.length || !decider.failure) return undefined;
   const pick = await decider.failure(step, obs, failed.map(describeFailure));
@@ -439,18 +428,12 @@ async function act(
     return done("DONE");
   }
   const recent: string[] = []; // this Step's actions, sent to Jev so it knows what it already did
-  const failedBefore = new Set(rt.failedRequests?.() ?? []); // a failure after this Step's actions is theirs (ADR 0002)
   const performed = new Map<string, string>(); // element ref -> the action this Step performed on it
   let obs = await rt.observe();
   // A Step blocked on a page whose requests failed reports the failure, not Jev's doubt about a page without the
   // controls it needs (a record that failed to load is not an ambiguous Step).
-  // A Step that acted and ends DONE: a request that failed after its actions may be the action failing (ADR 0002).
   const end = async (outcome: StepOutcome, reason?: string, weak?: string[]): Promise<StepResult> => {
-    const acted = outcome === "DONE" && recent.length > 0 && !attempt;
-    const f =
-      BLOCKING.has(outcome) || acted
-        ? await blockingFailure(said, obs, rt, decider, log, acted ? failedBefore : undefined)
-        : undefined;
+    const f = BLOCKING.has(outcome) ? await blockingFailure(said, obs, rt, decider, log) : undefined;
     const why = f?.requests.slice(0, 3).map(describeFailure).join(", ");
     return f ? done(f.outcome, `${why}${reason ? ` (${outcome}: ${reason})` : ""}`) : done(outcome, reason, weak);
   };
@@ -477,133 +460,126 @@ async function act(
       continue;
     }
 
-    {
-      let t: TurnAnswer;
-      [obs, t] = await settled(rt, obs, (o) => decider.turn(said, o, recent, attempt, read.keys));
-      t = { ...t, target: grouped(t.target, obs, t.action) }; // equivalent targets count as one (task 0065)
-      log(
-        `  Decision: done=${t.done.toFixed(2)}${t.action ? ` action: ${fmt(t.action)}` : ""} target: ${fmt(t.target)}`,
-      );
-      // One completion bar before and after acting (ADR 0002): `none` means "nothing helps", not "finished".
-      if (t.done >= DONE_THRESHOLD) return end("DONE");
-      if (recent.length && repeatsPerformed(t, obs, read.keys, performed)) return end("DONE");
-      // Where the Step ends: once it has acted, the likeliest next element may be a later Step's (SauceDemo "I continue"
-      // then Finish, TodoMVC typing the todo again).
-      // Asked before the gate: a split between that element and "none" is the same ending (scripts/bench-owner.ts).
-      const top = obs.elements.find((e) => e.ref === t.target.choice);
-      const topHow = top && likeliest(t, top, obs, read.keys);
-      if (recent.length && top && topHow && scenario && scenario.lines.length > 1 && decider.owner) {
-        const o = await decider.owner(said, obs, recent, top, topHow, scenario);
-        log(`  Owner: ${fmt(o)}`);
-        if (o.choice === "other") return end("DONE");
-      }
-      if (alreadyToggled(t.target, obs, read.toggle)) {
-        log("  Toggle: already done");
-        return end("DONE");
-      }
-      if (!gate(t.target, confidence(t.target).target, GATE_TARGET_MARGIN))
-        return end("AMBIGUOUS", `Jev is unsure what to do next: ${named(t.target, obs)}`);
-      // Nothing left once the Step acted: done; whether the action worked is for the checks (ADR 0002).
-      if (t.target.choice === "none")
-        return recent.length ? end("DONE") : end("BLOCKED", "nothing on this screen helps do the step");
-
-      const el = t.target.choice === PAGE ? undefined : obs.elements.find((e) => e.ref === t.target.choice);
-      if (t.target.choice !== PAGE && !el)
-        return end("ELEMENT_NOT_FOUND", `Jev chose an element that is no longer on the page (${t.target.choice})`);
-      const how = likeliest(t, el ?? PAGE, obs, read.keys);
-      // Only a recorded answer can miss (live answers rate every action): it was not offered this Turn.
-      if (!how)
-        return end(
-          "ELEMENT_NOT_FOUND",
-          `Jev chose ${t.action?.choice} on ${el?.line ?? "the page"}, which is not offered now`,
-        );
-      const key = /^press (.+)$/.exec(how)?.[1];
-      let action: Action;
-      let described: string;
-      if (!el) {
-        action = key ? { verb: "PRESS", value: key } : { verb: VERBS[how] };
-        described = key ? `PRESS ${key}` : action.verb;
-      } else {
-        if (el.verb === "CLICK" && toggled(el, read.toggle)) {
-          log(`  Toggle: already ${el.line}`);
-          return end("DONE");
-        }
-        const off = VERBS[how] === "CLICK" && offQuote(el, read.quoted, obs);
-        if (off) return end("AMBIGUOUS", `Jev chose ${el.line}, which is not ${off}`);
-        action = { verb: VERBS[how], ref: el.ref };
-        let onto = "";
-        if (action.verb === "DRAG") {
-          const d = await decider.drop(said, obs, el);
-          log(`  Drop: ${fmt(d)}`);
-          if (!gate(d, confidence(d).target, GATE_TARGET_MARGIN) || d.choice === "none")
-            return end("AMBIGUOUS", `Jev is unsure where to drop ${el.line}: ${named(d, obs)}`);
-          action.to = d.choice;
-          const to = [...obs.readable, ...obs.areas].find((e) => e.ref === d.choice)!;
-          onto = ` onto ${to.role} "${to.name || to.value.slice(0, 60)}"`;
-        }
-        if (action.verb === "TYPE" || action.verb === "SELECT" || action.verb === "UPLOAD") {
-          // A file to upload is only ever one the Step quotes (task 0044).
-          const candidates =
-            el.verb === "SELECT" ? el.options : action.verb === "UPLOAD" ? read.quoted : read.candidates;
-          if (!candidates.length) {
-            return end(
-              "AMBIGUOUS",
-              `the step gives no value to enter into ${el.line}; quote it (e.g. enter "Winter Sale")`,
-            );
-          }
-          // A clear Step that quotes nothing allows only "": no question (task 0067: Jev's "" 79% missed the gate).
-          const v =
-            candidates.length === 1 && candidates[0] === "" && action.verb === "TYPE"
-              ? { choice: "", probabilities: { "": 1 } }
-              : await decider.value(said, obs, el, candidates);
-          log(`  Value: ${el.secret ? "(secret)" : fmt(v)}`);
-          if (!gate(v) || v.choice === "none")
-            return end(
-              "AMBIGUOUS",
-              `Jev is unsure which value to enter into ${el.line}${el.secret ? "" : `: ${named(v)}`}`,
-            );
-          action.value = v.choice;
-        }
-        const shown = action.value === undefined ? "" : ` <- "${el.secret ? MASK : action.value}"`;
-        described = `${action.verb} ${el.role} "${el.name || el.value.slice(0, 60)}"${shown}${onto}`;
-      }
-      // The page moved on its own since the Turn's Observation: diff from now, so that change is not the action's.
-      const before = (await rt.stale?.()) ? await rt.observe() : obs;
-      // Resolution and dispatch are apart (issue #135): the target must still be the same actionable control (a ref
-      // names one element; `elements` holds no disabled one), else ask again. Not stale: the Turn's page is the page.
-      const still = el && before.elements.find((e) => e.ref === el.ref);
-      if (el && (!still || still.role !== el.role || still.name !== el.name)) {
-        log(`  Target changed before acting: ${el.line}`);
-        obs = before;
-        continue;
-      }
-      log(`  Execute: ${described}`);
-      try {
-        await rt.execute(action);
-      } catch (err) {
-        return end("ACTION_FAILED", `${described} failed: ${(err as Error).message.split("\n")[0]}`);
-      }
-      if (el) {
-        decider.acted?.(el.ref);
-        performed.set(el.ref, how);
-      }
-
-      const next = await rt.observe();
-      // What the action changed, context for Jev's next answer (task 0066); never an outcome (ADR 0002).
-      const effect = changes(before, next, action.ref);
-      log(`  Effect: ${effect}`);
-      if (t.target.confirmed) return end("DONE");
-      recent.push(`${described} -> ${effect}`);
-      const box =
-        action.verb === "CLICK"
-          ? next.elements.find((e) => e.ref === action.ref && toggled(e, read.toggle))
-          : undefined;
-      if (box) {
-        log(`  Toggle: ${box.line}`);
-        return end("DONE");
-      }
-      obs = next;
+    let t: TurnAnswer;
+    [obs, t] = await settled(rt, obs, (o) => decider.turn(said, o, recent, attempt, read.keys));
+    t = { ...t, target: grouped(t.target, obs, t.action) }; // equivalent targets count as one (task 0065)
+    log(`  Decision: done=${t.done.toFixed(2)}${t.action ? ` action: ${fmt(t.action)}` : ""} target: ${fmt(t.target)}`);
+    // One completion bar before and after acting (ADR 0002): `none` means "nothing helps", not "finished".
+    if (t.done >= DONE_THRESHOLD) return end("DONE");
+    if (recent.length && repeatsPerformed(t, obs, read.keys, performed)) return end("DONE");
+    // Where the Step ends: once it has acted, the likeliest next element may be a later Step's (SauceDemo "I continue"
+    // then Finish, TodoMVC typing the todo again).
+    // Asked before the gate: a split between that element and "none" is the same ending (scripts/bench-owner.ts).
+    const top = obs.elements.find((e) => e.ref === t.target.choice);
+    const topHow = top && likeliest(t, top, obs, read.keys);
+    if (recent.length && top && topHow && scenario && scenario.lines.length > 1 && decider.owner) {
+      const o = await decider.owner(said, obs, recent, top, topHow, scenario);
+      log(`  Owner: ${fmt(o)}`);
+      if (o.choice === "other") return end("DONE");
     }
+    if (alreadyToggled(t.target, obs, read.toggle)) {
+      log("  Toggle: already done");
+      return end("DONE");
+    }
+    if (!gate(t.target, confidence(t.target).target, GATE_TARGET_MARGIN))
+      return end("AMBIGUOUS", `Jev is unsure what to do next: ${named(t.target, obs)}`);
+    // Nothing left once the Step acted: done; whether the action worked is for the checks (ADR 0002).
+    if (t.target.choice === "none")
+      return recent.length ? end("DONE") : end("BLOCKED", "nothing on this screen helps do the step");
+
+    const el = t.target.choice === PAGE ? undefined : obs.elements.find((e) => e.ref === t.target.choice);
+    if (t.target.choice !== PAGE && !el)
+      return end("ELEMENT_NOT_FOUND", `Jev chose an element that is no longer on the page (${t.target.choice})`);
+    const how = likeliest(t, el ?? PAGE, obs, read.keys);
+    // Only a recorded answer can miss (live answers rate every action): it was not offered this Turn.
+    if (!how)
+      return end(
+        "ELEMENT_NOT_FOUND",
+        `Jev chose ${t.action?.choice} on ${el?.line ?? "the page"}, which is not offered now`,
+      );
+    const key = /^press (.+)$/.exec(how)?.[1];
+    let action: Action;
+    let described: string;
+    if (!el) {
+      action = key ? { verb: "PRESS", value: key } : { verb: VERBS[how] };
+      described = key ? `PRESS ${key}` : action.verb;
+    } else {
+      if (el.verb === "CLICK" && toggled(el, read.toggle)) {
+        log(`  Toggle: already ${el.line}`);
+        return end("DONE");
+      }
+      const off = VERBS[how] === "CLICK" && offQuote(el, read.quoted, obs);
+      if (off) return end("AMBIGUOUS", `Jev chose ${el.line}, which is not ${off}`);
+      action = { verb: VERBS[how], ref: el.ref };
+      let onto = "";
+      if (action.verb === "DRAG") {
+        const d = await decider.drop(said, obs, el);
+        log(`  Drop: ${fmt(d)}`);
+        if (!gate(d, confidence(d).target, GATE_TARGET_MARGIN) || d.choice === "none")
+          return end("AMBIGUOUS", `Jev is unsure where to drop ${el.line}: ${named(d, obs)}`);
+        action.to = d.choice;
+        const to = [...obs.readable, ...obs.areas].find((e) => e.ref === d.choice)!;
+        onto = ` onto ${to.role} "${to.name || to.value.slice(0, 60)}"`;
+      }
+      if (action.verb === "TYPE" || action.verb === "SELECT" || action.verb === "UPLOAD") {
+        // A file to upload is only ever one the Step quotes (task 0044).
+        const candidates = el.verb === "SELECT" ? el.options : action.verb === "UPLOAD" ? read.quoted : read.candidates;
+        if (!candidates.length) {
+          return end(
+            "AMBIGUOUS",
+            `the step gives no value to enter into ${el.line}; quote it (e.g. enter "Winter Sale")`,
+          );
+        }
+        // A clear Step that quotes nothing allows only "": no question (task 0067: Jev's "" 79% missed the gate).
+        const v =
+          candidates.length === 1 && candidates[0] === "" && action.verb === "TYPE"
+            ? { choice: "", probabilities: { "": 1 } }
+            : await decider.value(said, obs, el, candidates);
+        log(`  Value: ${el.secret ? "(secret)" : fmt(v)}`);
+        if (!gate(v) || v.choice === "none")
+          return end(
+            "AMBIGUOUS",
+            `Jev is unsure which value to enter into ${el.line}${el.secret ? "" : `: ${named(v)}`}`,
+          );
+        action.value = v.choice;
+      }
+      const shown = action.value === undefined ? "" : ` <- "${el.secret ? MASK : action.value}"`;
+      described = `${action.verb} ${el.role} "${el.name || el.value.slice(0, 60)}"${shown}${onto}`;
+    }
+    // The page moved on its own since the Turn's Observation: diff from now, so that change is not the action's.
+    const before = (await rt.stale?.()) ? await rt.observe() : obs;
+    // Resolution and dispatch are apart (issue #135): the target must still be the same actionable control (a ref
+    // names one element; `elements` holds no disabled one), else ask again. Not stale: the Turn's page is the page.
+    const still = el && before.elements.find((e) => e.ref === el.ref);
+    if (el && (!still || still.role !== el.role || still.name !== el.name)) {
+      log(`  Target changed before acting: ${el.line}`);
+      obs = before;
+      continue;
+    }
+    log(`  Execute: ${described}`);
+    try {
+      await rt.execute(action);
+    } catch (err) {
+      return end("ACTION_FAILED", `${described} failed: ${(err as Error).message.split("\n")[0]}`);
+    }
+    if (el) {
+      decider.acted?.(el.ref);
+      performed.set(el.ref, how);
+    }
+
+    const next = await rt.observe();
+    // What the action changed, context for Jev's next answer (task 0066); never an outcome (ADR 0002).
+    const effect = changes(before, next, action.ref);
+    log(`  Effect: ${effect}`);
+    if (t.target.confirmed) return end("DONE");
+    recent.push(`${described} -> ${effect}`);
+    const box =
+      action.verb === "CLICK" ? next.elements.find((e) => e.ref === action.ref && toggled(e, read.toggle)) : undefined;
+    if (box) {
+      log(`  Toggle: ${box.line}`);
+      return end("DONE");
+    }
+    obs = next;
   }
   return end("STEP_TIMEOUT", `not done after ${maxTurns} actions (${recent.join(", ")})`);
 }

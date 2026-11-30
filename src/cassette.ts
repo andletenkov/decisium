@@ -1,4 +1,5 @@
 import { DEFAULTS, settings, type Settings } from "./options.ts";
+
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import {
@@ -23,6 +24,9 @@ import {
 import { containerOf, parseSnapshot, within, type Element, type Observation } from "./observation.ts";
 import { readStep, type ParsedStep } from "./step.ts";
 import { fill } from "./generate.ts";
+
+/** The bar a recording up to 0.5.4 ended a Step at after acting: reads what that run did, never decides now. */
+const RECORDED_AFTER_ACTION = 0.5;
 
 /** none: replay only, a missing or broken resolution fails. new: replay, resolve missing/broken Steps live. all: always live. */
 export type RecordMode = "none" | "new" | "all";
@@ -609,7 +613,7 @@ export class Cassette {
     };
 
     // Replay cannot replace any part of a recorded check's meaning.
-    const replayCheck = <T>(get: (e: Entry) => T, _obs?: Observation): T | undefined =>
+    const replayCheck = <T>(get: (e: Entry) => T): T | undefined =>
       replay((e) => {
         try {
           return get(e);
@@ -739,7 +743,7 @@ export class Cassette {
               e.pinned?.some((p) => p.turn === i + 1) ||
               t.action?.[0]?.[0] === "drag" ||
               (role !== undefined && (TOGGLES.has(role) || role === "radio"));
-            const other = i === e.turns!.length - 1 && t.done >= 0.5 && !acted /* the after-action bar of <= 0.5.4 */;
+            const other = i === e.turns!.length - 1 && t.done >= RECORDED_AFTER_ACTION && !acted;
             return recorded({
               choice: other ? "other" : "this",
               probabilities: { this: other ? 0 : 1, other: other ? 1 : 0 },

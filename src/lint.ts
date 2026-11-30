@@ -173,14 +173,9 @@ export function lint(
       flagged++;
     }
   }
-  out.push(
-    "",
-    [
-      errors ? `${errors} error${errors > 1 ? "s" : ""}.` : "",
-      flagged ? `${flagged} warning${flagged > 1 ? "s" : ""}.` : errors ? "" : "No warnings.",
-    ]
-      .filter(Boolean)
-      .join(" "),
-  );
+  const summary: string[] = [];
+  if (errors) summary.push(`${errors} error${errors > 1 ? "s" : ""}.`);
+  if (flagged) summary.push(`${flagged} warning${flagged > 1 ? "s" : ""}.`);
+  out.push("", summary.join(" ") || "No warnings.");
   return { text: out.join("\n"), errors };
 }
