@@ -68,7 +68,7 @@ const FAILS = new Set(["document", "xhr", "fetch"]);
 /** Cassette replay: a request pending longer than this stops holding settle() (page load, waitForChange). A hung telemetry POST otherwise costs the full `actionTimeout`. */
 const REPLAY_REQUEST_MS = 1500;
 const QUIET_MS = 100; // no requests in flight and no DOM mutations for this long = settled
-const REPLAY_QUIET_MS = 40; // replay: the next Turn waits for its recorded target anyway, so a shorter quiet window is enough
+const REPLAY_QUIET_MS = 0; // replay: what reads the page next is code that retries (a check, a recorded target), so requests and due timers are enough
 const REPLAY_POLL_MS = 10; // replay: how often settle looks again
 const POLL_MS = 20; // waitForChange looks for a DOM change this often
 const IDLE_GAP_MS = 100; // two idle probes this far apart: promise chains (e.g. reading a fetch body) finish in between
