@@ -528,7 +528,7 @@ export class Browser {
   async settle(sinceAction = true, replay = this.replay): Promise<void> {
     const start = Date.now();
     try {
-      await this.settleLoop(start, sinceAction, replay);
+      await this.settleLoop(start, sinceAction ? this.actedAt : undefined, replay);
       this.unsettled = false;
     } finally {
       this.tally("settle", start);
@@ -545,8 +545,8 @@ export class Browser {
     this.perf[key] = (this.perf[key] ?? 0) + Date.now() - since;
   }
 
-  /** `sinceAction`: the quiet window starts no earlier than the call (an action's effect may still be coming). */
-  private async settleLoop(start: number, sinceAction: boolean, replay: boolean): Promise<void> {
+  /** `acted`: the quiet window starts no earlier than the last action (its effect may still be coming), however much later the page is read. */
+  private async settleLoop(start: number, acted: number | undefined, replay: boolean): Promise<void> {
     while (Date.now() < start + settings().actionTimeout) {
       // pages that never go quiet continue after `actionTimeout`
       if (this.open) return; // nothing changes until it is answered
@@ -554,7 +554,7 @@ export class Browser {
       const s = await this.unblocked(this.frameSignals());
       const [sinceMutation, soon] = s ? [s.since, s.soon] : [0, 1]; // mid-navigation: not settled yet
       // After an action the window starts no earlier than the action: effects may begin a task later (e.g. hashchange).
-      const quiet = sinceAction ? Math.min(sinceMutation, Date.now() - start) : sinceMutation;
+      const quiet = acted === undefined ? sinceMutation : Math.min(sinceMutation, Date.now() - acted);
       const waiting = this.waiting(replay);
       const held = this.inflight - this.pending.size + waiting.length; // downloads are in `inflight`, not `pending`
       if (held === 0 && soon === 0 && quiet >= (replay ? REPLAY_QUIET_MS : QUIET_MS)) return;
