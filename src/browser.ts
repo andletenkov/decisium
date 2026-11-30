@@ -68,7 +68,7 @@ const FAILS = new Set(["document", "xhr", "fetch"]);
 /** Cassette replay: a request pending longer than this stops holding settle() (page load, waitForChange). A hung telemetry POST otherwise costs the full `actionTimeout`. */
 const REPLAY_REQUEST_MS = 1500;
 const QUIET_MS = 100; // no requests in flight and no DOM mutations for this long = settled
-const REPLAY_QUIET_MS = 40; // replay: the next Turn waits for its recorded target anyway, so a shorter quiet window is enough
+const REPLAY_QUIET_MS = 0; // replay: what reads the page next is code that retries (a check, a recorded target), so requests and due timers are enough
 const REPLAY_POLL_MS = 10; // replay: how often settle looks again
 const POLL_MS = 20; // waitForChange looks for a DOM change this often
 const IDLE_GAP_MS = 100; // two idle probes this far apart: promise chains (e.g. reading a fetch body) finish in between
@@ -190,7 +190,7 @@ export class Browser {
   /** `@replay-network` requests missing from the recording, until the Step that made them fails on them (task 0048). */
   readonly networkMisses: string[] = [];
   private start: string; // GOTO paths resolve against it
-  /** Cassette replay without Jev (--record none): actions do not wait for the page to settle; what comes next waits for what it needs. */
+  /** Cassette replay (--record none): the page settles by the shorter replay rules. */
   replay = false;
   /** Milliseconds spent per phase this scenario (settle split by what held it: requests, due timers, DOM quiet window). */
   readonly perf: Record<string, number> = {};
@@ -357,7 +357,8 @@ export class Browser {
     try {
       return await run();
     } finally {
-      while (this.open) {
+      // A dialog the last action opens is part of its effect: read once the page settled, like any read.
+      while ((await this.catchUp(), this.open)) {
         const d = this.dialog!;
         await execute({ verb: "DISMISS" });
         log(`  Dialog: ${d.type} "${d.message}" was still open when the Step ended: dismissed`);
@@ -527,7 +528,7 @@ export class Browser {
   async settle(sinceAction = true, replay = this.replay): Promise<void> {
     const start = Date.now();
     try {
-      await this.settleLoop(start, sinceAction, replay);
+      await this.settleLoop(start, sinceAction ? this.actedAt : undefined, replay);
       this.unsettled = false;
     } finally {
       this.tally("settle", start);
@@ -544,8 +545,8 @@ export class Browser {
     this.perf[key] = (this.perf[key] ?? 0) + Date.now() - since;
   }
 
-  /** `sinceAction`: the quiet window starts no earlier than the call (an action's effect may still be coming). */
-  private async settleLoop(start: number, sinceAction: boolean, replay: boolean): Promise<void> {
+  /** `acted`: the quiet window starts no earlier than the last action (its effect may still be coming), however much later the page is read. */
+  private async settleLoop(start: number, acted: number | undefined, replay: boolean): Promise<void> {
     while (Date.now() < start + settings().actionTimeout) {
       // pages that never go quiet continue after `actionTimeout`
       if (this.open) return; // nothing changes until it is answered
@@ -553,7 +554,7 @@ export class Browser {
       const s = await this.unblocked(this.frameSignals());
       const [sinceMutation, soon] = s ? [s.since, s.soon] : [0, 1]; // mid-navigation: not settled yet
       // After an action the window starts no earlier than the action: effects may begin a task later (e.g. hashchange).
-      const quiet = sinceAction ? Math.min(sinceMutation, Date.now() - start) : sinceMutation;
+      const quiet = acted === undefined ? sinceMutation : Math.min(sinceMutation, Date.now() - acted);
       const waiting = this.waiting(replay);
       const held = this.inflight - this.pending.size + waiting.length; // downloads are in `inflight`, not `pending`
       if (held === 0 && soon === 0 && quiet >= (replay ? REPLAY_QUIET_MS : QUIET_MS)) return;
@@ -591,6 +592,7 @@ export class Browser {
   }
 
   async observe(): Promise<Observation> {
+    await this.catchUp();
     const t0 = Date.now();
     try {
       return await this.observeNow();
@@ -615,7 +617,7 @@ export class Browser {
       this.dialog,
     );
     const loading = this.loading();
-    return (this.last = { ...obs, ...(loading ? { loading } : {}), ...(this.unsettled ? { unsettled: true } : {}) });
+    return (this.last = { ...obs, ...(loading ? { loading } : {}) });
   }
 
   /**
@@ -633,7 +635,16 @@ export class Browser {
     if (n) return `the page is still loading (${n === 1 ? "a request is" : `${n} requests are`} in flight)`;
   }
 
-  private unsettled = false; // acted on without settle() since (replay)
+  private unsettled = false; // acted on without settle() since
+
+  /**
+   * Whoever reads the page waits for the last action's effect, live and on replay alike (ADR 0002). A replay
+   * (`--record none`) waits by the shorter replay rules, also where it heals a Step with Jev: the live rules there cost
+   * a keyed CI run 2.5x the Playwright spec's time (scripts/replay-bench.ts), for the rare Step that heals.
+   */
+  private async catchUp(): Promise<void> {
+    if (this.unsettled) await this.settle();
+  }
   private stamp?: string; // frameSignals' stamp when the latest Observation was read
 
   /** The DOM changed since the latest Observation (task 0066): the page moved on its own before an action. */
@@ -968,15 +979,8 @@ export class Browser {
       });
       this.tally(`perform:${verb}`, t);
     }
-    // Replay works like a Playwright spec: no wait after an action. The next Turn waits for its recorded target (NotYet),
-    // a check retries until it passes or the page goes idle (runAssertion), as expect() does.
-    if (this.replay) {
-      this.unsettled = true;
-      return;
-    }
-    const t0 = Date.now();
-    await this.settle();
-    this.tally(`after:${verb}`, t0);
+    // No wait after an action, live or replayed: the next read of the page waits for its effect (observe, ADR 0002).
+    this.unsettled = true;
   }
 
   private async perform({ verb, ref, to, value = "" }: Action): Promise<void> {

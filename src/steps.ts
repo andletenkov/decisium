@@ -79,6 +79,7 @@ class Scenario extends World {
   arg: StepArgument = {}; // the running Step's data table or doc string
   at = ""; // file:line of the running Step, in its trace event (scripts/cookbook.ts)
   earlier: Record<string, string> = {}; // memory: quoted value -> the Step that named it
+  unchecked: string[] = []; // Action steps since the last check: a failing check names them (ADR 0002)
   generated: Record<string, string> = {};
   /** Public API for client step definitions (task 0048): the current tab (a popup becomes it) and its Playwright context. */
   get page() {
@@ -343,6 +344,7 @@ async function perform(w: Scenario, text: string, quiet = false) {
       },
       generated: w.generated,
       earlier: w.earlier,
+      unchecked: w.unchecked,
       log,
       trace: (d) => run.decider(d),
       judged: opt("JUDGED"),

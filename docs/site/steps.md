@@ -14,6 +14,9 @@ works, in any language Jev reads (`# language: de`). `decisium lint` flags the w
 7. **Name the actions the user performs on this page, and only those.** An action Step is done once every action it
    names has run; whether they worked is for the checks after it. Name one the page does not have and the Step never
    finishes; leave out one it needs and the Step ends early.
+8. **End every Scenario with a check.** An action never judges its own effect: only a check after it can fail the
+   Scenario, and a failing check names the actions it was the first to verify. `decisium lint` reports a Scenario
+   that ends with unchecked actions as an error (exit code 1); after an Attempt, only a warning.
 
 ## Actions
 

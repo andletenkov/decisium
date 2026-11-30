@@ -274,13 +274,9 @@ async function main(): Promise<number> {
   if (cmd === "doctor") return doctor(positionals.slice(1));
   if (cmd === "lint" && arg) {
     try {
-      console.log(
-        positionals
-          .slice(1)
-          .map((f) => lint(f))
-          .join("\n\n"),
-      );
-      return 0;
+      const results = positionals.slice(1).map((f) => lint(f));
+      console.log(results.map((r) => r.text).join("\n\n"));
+      return results.some((r) => r.errors) ? 1 : 0;
     } catch (err) {
       console.error((err as Error).message);
       return 2;

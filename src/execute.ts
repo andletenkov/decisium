@@ -25,6 +25,8 @@ export interface StepContext {
   arg: StepArgument;
   /** Scenario memory: quoted value -> the Step that named it. This Step's values are added once it ends. */
   earlier: Record<string, string>;
+  /** Scenario memory: the Action steps done since the last check, named when a check fails (ADR 0002). */
+  unchecked?: string[];
   log: (line: string) => void;
   /** Wraps each Decider the Step uses (the run's trace). */
   trace?: (d: Decider) => Decider;
@@ -119,6 +121,13 @@ export async function executeStep(text: string, ctx: StepContext): Promise<StepR
       ...r,
       reason: `${r.reason ?? ""}\nFailed requests since the page loaded: ${failedRequests.join(", ")}`.trim(),
     };
+  // An action judges no effect of its own (ADR 0002): a failing check says which actions it was the first to verify.
+  const { unchecked } = ctx;
+  if (unchecked && kind === "assertion") {
+    if (!["PASSED", "JUDGED_PASSED"].includes(r.outcome) && unchecked.length)
+      r = { ...r, reason: `${r.reason ?? ""}\nActions since the last check: ${unchecked.join("; ")}`.trim() };
+    unchecked.length = 0;
+  } else if (unchecked && r.outcome === "DONE") unchecked.push(text);
   for (const row of rows) for (const v of readStep({ text: row, kind }).quoted) earlier[v] = row;
   for (const [v, row] of unquoted) earlier[v] ??= row;
   // Cost and time per Step: live Jev calls and tokens (cassette replays cost 0), wall-clock seconds.

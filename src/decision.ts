@@ -28,12 +28,6 @@ export const PAGE = "page";
  * target's elements to still exist when `done` is at least this.
  */
 export const DONE_THRESHOLD = 0.8;
-/**
- * After an action that changed the page, "nothing left to do" is evidence too: with it, done needs only this much
- * (task 0007). In the corpus every such Turn with done >= 0.5 was a real success (SauceDemo cart 0.58-0.77).
- * So is "the action already performed, again", changed page or not (issue #136: react-admin theme 0.72-0.73).
- */
-export const DONE_AFTER_ACTION = 0.5;
 /** Roles a click switches on or off; a Step that reaches the wanted state ends on it (runner.ts). */
 export const TOGGLES = new Set(["checkbox", "switch", "menuitemcheckbox"]);
 
@@ -295,9 +289,6 @@ export interface Decider {
   /** Told by the runner, not a question: the check's verdict read these answers (check.ts Read). */
   read?(answers: ("subject" | "area")[]): void;
 }
-
-/** A question the recording cannot answer on an unsettled Observation: settle the page, observe again, ask again (issue #133). */
-export class Unsettled extends Error {}
 
 /**
  * Thrown by a Decider that needs a later Observation (a replayed control not on a still-loading page): the runner
