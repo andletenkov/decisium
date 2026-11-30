@@ -139,3 +139,33 @@ test("blockedBy: failed requests that split Jev's confidence still block the Ste
   assert.equal(after404, undefined); // only 0.45 is a blocking request's
   assert.equal(blockedBy(pick({ r0: 0.4, r1: 0.35, none: 0.25 }), [r("a", 500), r("b", 500)]), undefined);
 });
+
+test("a dialog the last action opens a moment later is dismissed when the Step ends, on replay too (ADR 0002)", async () => {
+  const b = await Browser.open(
+    "data:text/html,<p>x</p><script>addEventListener('keydown', () => setTimeout(() => confirm('Sure?'), 50))</script>",
+  );
+  b.replay = true;
+  const lines: string[] = [];
+  try {
+    const noJev = async () => {
+      throw new Error("decision model should not be called");
+    };
+    const deciders = { turn: noJev, value: noJev, assess: noJev, recall: noJev, dialog: noJev, drop: noJev };
+    const r = await runStep("I press Enter", b, deciders, (l) => lines.push(l));
+    assert.equal(r.outcome, "DONE");
+    assert.ok(
+      lines.some((l) => /was still open when the Step ended: dismissed/.test(l)),
+      lines.join("\n"),
+    );
+  } finally {
+    await b.close();
+  }
+});
+
+test("lint: a state definition may end with actions (ADR 0002)", async () => {
+  const { lint } = await import("../src/lint.ts");
+  const { writeFileSync } = await import("node:fs");
+  const path = join(mkdtempSync(join(tmpdir(), "lint-")), "s.state.feature");
+  writeFileSync(path, 'Feature: s\n  @state-def:cart\n  Scenario: cart\n    When I click "Add"\n');
+  assert.equal(lint(path, {}).errors, 0);
+});

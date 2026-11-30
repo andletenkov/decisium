@@ -124,7 +124,7 @@ export async function executeStep(text: string, ctx: StepContext): Promise<StepR
   // An action judges no effect of its own (ADR 0002): a failing check says which actions it was the first to verify.
   const { unchecked } = ctx;
   if (unchecked && kind === "assertion") {
-    if (!SUCCESS.has(r.outcome) && unchecked.length)
+    if (!["PASSED", "JUDGED_PASSED"].includes(r.outcome) && unchecked.length)
       r = { ...r, reason: `${r.reason ?? ""}\nActions since the last check: ${unchecked.join("; ")}`.trim() };
     unchecked.length = 0;
   } else if (unchecked && r.outcome === "DONE") unchecked.push(text);

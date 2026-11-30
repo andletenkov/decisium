@@ -161,6 +161,8 @@ export function lint(
     }
     // An action judges no effect of its own (ADR 0002): only a check after it can fail the Scenario.
     const unchecked = s.steps.slice(s.steps.findLastIndex((st) => st.kind === "assertion") + 1);
+    // A state definition is a precondition: the Scenario that uses it checks after it.
+    if (s.tags.some((t) => t.startsWith("@state-def:"))) continue;
     if (unchecked.some((st) => st.kind === "action")) {
       out.push(
         `${" ".repeat(7)}✖ the Scenario ends with actions no check follows: add a Then that verifies their effect`,
