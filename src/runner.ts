@@ -495,11 +495,11 @@ async function act(
         `  Decision: done=${t.done.toFixed(2)}${t.action ? ` action: ${fmt(t.action)}` : ""} target: ${fmt(t.target)}`,
       );
       if (t.done >= DONE_THRESHOLD) return end("DONE");
-      // Nothing left to do after an action with a visible effect ends the Step, whatever `done` says (a
-      // closed dialog at done 0.49): "none" is no missing control once this Step acted; whether it worked is for
-      // the checks.
-      if (recent.length && unchanged === 0 && t.target.choice === "none") return end("DONE");
-      if (recent.length && t.done >= DONE_AFTER_ACTION && repeatsPerformed(t, obs, read.keys, performed))
+      if (
+        recent.length &&
+        t.done >= DONE_AFTER_ACTION &&
+        ((unchanged === 0 && t.target.choice === "none") || repeatsPerformed(t, obs, read.keys, performed))
+      )
         return end("DONE");
       // Where the Step ends: once it has acted, the likeliest next element may be a later Step's (SauceDemo "I continue"
       // then Finish, TodoMVC typing the todo again).
@@ -517,7 +517,12 @@ async function act(
       }
       if (!gate(t.target, confidence(t.target).target, GATE_TARGET_MARGIN))
         return end("AMBIGUOUS", `Jev is unsure what to do next: ${named(t.target, obs)}`);
-      if (t.target.choice === "none") return end("BLOCKED", "nothing on this screen helps do the step");
+      // A sure "nothing left" after this Step's action changed the page ends it, whatever `done` says (issue #146:
+      // done 0.49 with the dialog gone); whether the action worked is for the checks.
+      if (t.target.choice === "none")
+        return recent.length && unchanged === 0
+          ? end("DONE")
+          : end("BLOCKED", "nothing on this screen helps do the step");
 
       const el = t.target.choice === PAGE ? undefined : obs.elements.find((e) => e.ref === t.target.choice);
       if (t.target.choice !== PAGE && !el)
@@ -606,6 +611,11 @@ async function act(
       // the action ineffective. Returns at once on a page with nothing pending.
       if (changes(before, next, action.ref) === "no visible change" && (await rt.waitForChange(next.text)))
         next = await rt.observe();
+      // Still none on an unsettled page: its pending request may be the effect (issue #146).
+      if (next.unsettled && rt.settle && changes(before, next, action.ref) === "no visible change") {
+        await rt.settle();
+        next = await rt.observe();
+      }
       // What the action changed, for Jev's next `done` (task 0066: under-confident after working actions).
       const effect = changes(before, next, action.ref);
       log(`  Effect: ${effect}`);

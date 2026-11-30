@@ -908,10 +908,37 @@ test("runStep: nothing left to do after an action that changed the page is DONE,
     ).outcome,
     "DONE",
   );
+  // An unsure "none" with a low done may be work left: not DONE.
+  added = false;
+  const torn = { choice: "none", probabilities: { none: 0.5, e1: 0.45 } };
+  assert.equal(
+    (
+      await runStep(
+        "I add the backpack to the cart",
+        rt,
+        turns({ done: 0, target: sure("e1") }, { done: 0.3, target: torn }),
+        () => {},
+      )
+    ).outcome,
+    "AMBIGUOUS",
+  );
   // No action yet: the control is missing, not the step done.
   added = false;
   assert.equal(
     (await runStep("I add the backpack to the cart", rt, turns({ done: 0.7, target: none }), () => {})).outcome,
+    "BLOCKED",
+  );
+  // An action with no visible effect: "none" is still a missing control.
+  const still: Runtime = { ...rt, observe: async () => parseSnapshot(`- button "Add to cart" [ref=e1]`) };
+  assert.equal(
+    (
+      await runStep(
+        "I add the backpack to the cart",
+        still,
+        turns({ done: 0, target: sure("e1") }, { done: 0.49, target: none }),
+        () => {},
+      )
+    ).outcome,
     "BLOCKED",
   );
 });
@@ -2718,6 +2745,57 @@ test("cassette: a recorded answer that ends the Step waits for an unsettled page
   const replay = new Cassette(path, "m1", "none").step("S", oracle);
   await assert.rejects(replay.turn("I pick it", { ...obs, unsettled: true }, []), Unsettled);
   assert.equal((await replay.turn("I pick it", obs, [])).target.choice, "none"); // same Turn, once settled
+});
+
+test("runStep on replay: a pending action's effect is waited for, and the action is performed once (issue #146)", async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { Cassette } = await import("../src/cassette.ts");
+  const path = `${mkdtempSync(`${tmpdir()}/cas-`)}/t.cassette.json`;
+  // The dialog closes only once its request returns (settle); until then the page shows it open.
+  let clicks = 0;
+  let settled = false;
+  const rt: Runtime = {
+    actionStep: (run) => run(),
+    observe: async () => {
+      // While pending, the dialog's Cancel is disabled: a visible change, so only the cassette can wait for the rest.
+      const pending = clicks > 0 && !settled;
+      const o = parseSnapshot(
+        clicks && settled
+          ? `- button "Browse files" [ref=e2]`
+          : `- dialog "Add a source":\n  - button "Upload files" [ref=e1]\n  - button "Cancel"${pending ? " [disabled]" : ""} [ref=e3]`,
+      );
+      return pending ? { ...o, unsettled: true } : o;
+    },
+    execute: async () => {
+      clicks++;
+      settled = false;
+    },
+    settle: async () => {
+      settled = true;
+    },
+    waitForChange: async () => false,
+  };
+  const record = new Cassette(path, "m1", "new");
+  const answers = [
+    { done: 0, target: sure("e1") },
+    { done: 0.49, target: sure("none") },
+  ];
+  const d = record.step("S", { ...oracle, turn: async () => answers.shift()! });
+  await runStep(
+    "I pick Upload files",
+    { ...rt, observe: async () => ({ ...(await rt.observe()), unsettled: undefined }) },
+    d,
+    () => {},
+  );
+  d.done(true);
+  record.save();
+  clicks = 0;
+  const replay = new Cassette(path, "m1", "none").step("S", oracle);
+  const r = await runStep("I pick Upload files", rt, replay, () => {});
+  assert.equal(r.outcome, "DONE");
+  assert.equal(clicks, 1);
+  assert.ok(settled);
 });
 
 test("cassette: replay is the live question without Jev, so an answer it no longer offers heals, or is UI_CHANGED at once", async () => {

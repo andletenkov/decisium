@@ -642,6 +642,9 @@ export class Cassette {
       turn: async (step, obs, recent, attempt, keys) => {
         const i = turn; // advanced only once answered: a NotYet retries the same recorded turn
         const r = replay((e) => {
+          // A Turn was recorded on the settled page after the previous action: an answer read sooner (one that ends the
+          // Step names no element to wait for) describes a page that does not exist yet (issue #146).
+          if (obs.unsettled) throw new Unsettled();
           const t = e.turns?.[i];
           if (!t) throw `recorded ${e.turns?.length ?? 0} turns, this is turn ${i + 1}`;
           if ("dialog" in t) throw `turn ${i + 1} answered a browser dialog when recorded`;
@@ -667,9 +670,6 @@ export class Cassette {
             },
             action: t.action && loadRecorded(t.action),
           };
-          // An answer that ends the Step names no element to check it against: read it only on the settled page it was
-          // recorded on, not one still waiting for the action's request.
-          if (obs.unsettled && (a.done >= DONE_THRESHOLD || a.target.choice === "none")) throw new Unsettled();
           // The recorded action must still be one the recorded target can do (a key the Step names, Enter in a focused field).
           const ok = can(a, obs, keys ?? []);
           if (ok && a.action && !Object.keys(a.action.probabilities).some((k) => ok.includes(k)))
