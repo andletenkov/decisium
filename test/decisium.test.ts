@@ -873,7 +873,7 @@ const turns = (...answers: { done: number; target: Pick }[]): Decider => ({
   turn: async () => answers.shift()!,
 });
 
-test("runStep: nothing left to do after an action that changed the page, plus a moderate done, is DONE", async () => {
+test("runStep: nothing left to do after an action that changed the page is DONE, whatever done says", async () => {
   // Fake page: clicking "Add to cart" turns it into "Remove" (like SauceDemo).
   let added = false;
   const rt: Runtime = {
@@ -902,11 +902,11 @@ test("runStep: nothing left to do after an action that changed the page, plus a 
       await runStep(
         "I add the backpack to the cart",
         rt,
-        turns({ done: 0, target: sure("e1") }, { done: 0.3, target: none }),
+        turns({ done: 0, target: sure("e1") }, { done: 0.49, target: none }),
         () => {},
       )
     ).outcome,
-    "BLOCKED",
+    "DONE",
   );
   // No action yet: the control is missing, not the step done.
   added = false;
@@ -2701,6 +2701,23 @@ test("cassette: a live action the target cannot do is not stored, so replay stil
     })
     .turn("I subscribe", obs, []);
   assert.deepEqual(Object.keys(a.action!.probabilities), ["click"]);
+});
+
+test("cassette: a recorded answer that ends the Step waits for an unsettled page", async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { Cassette } = await import("../src/cassette.ts");
+  const { Unsettled } = await import("../src/decision.ts");
+  const obs = parseSnapshot(`- button "Upload files" [ref=e1]`);
+  const path = `${mkdtempSync(`${tmpdir()}/cas-`)}/t.cassette.json`;
+  const rec = new Cassette(path, "m1", "new");
+  const d = rec.step("S", { ...oracle, turn: async () => ({ done: 0.49, target: sure("none") }) });
+  await d.turn("I pick it", obs, []);
+  d.done(true);
+  rec.save();
+  const replay = new Cassette(path, "m1", "none").step("S", oracle);
+  await assert.rejects(replay.turn("I pick it", { ...obs, unsettled: true }, []), Unsettled);
+  assert.equal((await replay.turn("I pick it", obs, [])).target.choice, "none"); // same Turn, once settled
 });
 
 test("cassette: replay is the live question without Jev, so an answer it no longer offers heals, or is UI_CHANGED at once", async () => {

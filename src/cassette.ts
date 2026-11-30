@@ -667,6 +667,9 @@ export class Cassette {
             },
             action: t.action && loadRecorded(t.action),
           };
+          // An answer that ends the Step names no element to check it against: read it only on the settled page it was
+          // recorded on, not one still waiting for the action's request.
+          if (obs.unsettled && (a.done >= DONE_THRESHOLD || a.target.choice === "none")) throw new Unsettled();
           // The recorded action must still be one the recorded target can do (a key the Step names, Enter in a focused field).
           const ok = can(a, obs, keys ?? []);
           if (ok && a.action && !Object.keys(a.action.probabilities).some((k) => ok.includes(k)))

@@ -316,7 +316,7 @@ test("a negated check on one line of an alert reads that line, not the alert (is
   assert.equal(again.outcome, "PASSED", again.reason ?? "");
 });
 
-/** A knowledge base list that keeps growing between runs (issue #91, knowledge:78): `n` rows, one checkbox each. */
+/** A knowledge base list that keeps growing between runs (issue #91): `n` rows, one checkbox each. */
 const kbList = (n: number) =>
   [
     `- region "Knowledge" [ref=r1]:`,

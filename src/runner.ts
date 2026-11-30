@@ -495,11 +495,11 @@ async function act(
         `  Decision: done=${t.done.toFixed(2)}${t.action ? ` action: ${fmt(t.action)}` : ""} target: ${fmt(t.target)}`,
       );
       if (t.done >= DONE_THRESHOLD) return end("DONE");
-      if (
-        recent.length &&
-        t.done >= DONE_AFTER_ACTION &&
-        ((unchanged === 0 && t.target.choice === "none") || repeatsPerformed(t, obs, read.keys, performed))
-      )
+      // Nothing left to do after an action with a visible effect ends the Step, whatever `done` says (a
+      // closed dialog at done 0.49): "none" is no missing control once this Step acted; whether it worked is for
+      // the checks.
+      if (recent.length && unchanged === 0 && t.target.choice === "none") return end("DONE");
+      if (recent.length && t.done >= DONE_AFTER_ACTION && repeatsPerformed(t, obs, read.keys, performed))
         return end("DONE");
       // Where the Step ends: once it has acted, the likeliest next element may be a later Step's (SauceDemo "I continue"
       // then Finish, TodoMVC typing the todo again).
