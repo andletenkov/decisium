@@ -190,7 +190,7 @@ export class Browser {
   /** `@replay-network` requests missing from the recording, until the Step that made them fails on them (task 0048). */
   readonly networkMisses: string[] = [];
   private start: string; // GOTO paths resolve against it
-  /** Cassette replay without Jev (--record none): actions do not wait for the page to settle; what comes next waits for what it needs. */
+  /** Cassette replay (--record none): the page settles by the shorter replay rules. */
   replay = false;
   /** Milliseconds spent per phase this scenario (settle split by what held it: requests, due timers, DOM quiet window). */
   readonly perf: Record<string, number> = {};
@@ -637,9 +637,13 @@ export class Browser {
 
   private unsettled = false; // acted on without settle() since
 
-  /** Whoever reads the page waits for the last action's effect, live and on replay alike, by the live rules (ADR 0002). */
+  /**
+   * Whoever reads the page waits for the last action's effect, live and on replay alike (ADR 0002). A replay
+   * (`--record none`) waits by the shorter replay rules, also where it heals a Step with Jev: the live rules there cost
+   * a keyed CI run 2.5x the Playwright spec's time (scripts/replay-bench.ts), for the rare Step that heals.
+   */
   private async catchUp(): Promise<void> {
-    if (this.unsettled) await this.settle(true, false);
+    if (this.unsettled) await this.settle();
   }
   private stamp?: string; // frameSignals' stamp when the latest Observation was read
 
