@@ -1201,7 +1201,9 @@ export class Browser {
       const press = async (how: { button?: "left" | "right"; clickCount?: number } = {}) => {
         const t = await now();
         const at = await this.reach(t, opts.timeout);
-        if (!at || (await t.count())) await t.click({ ...opts, ...how });
+        // Reached and still there: `force` skips the checks reach just made (a still box; replay 1.21x -> 1.50x), keeps the
+        // navigation wait.
+        if (!at || (await t.count())) await t.click({ ...opts, ...how, force: !!at });
         else await this.page.mouse.click(at.x, at.y, how);
       };
       if (verb === "CLICK") await press();
