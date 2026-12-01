@@ -1,5 +1,34 @@
 # Changelog
 
+## [2.0.0](https://github.com/andletenkov/decisium/compare/v1.0.0...v2.0.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* actions do not judge their own effect ([#149](https://github.com/andletenkov/decisium/issues/149))
+
+### Bug Fixes
+
+* a combobox or textbox reads the value its children show ([#168](https://github.com/andletenkov/decisium/issues/168)) ([#170](https://github.com/andletenkov/decisium/issues/170)) ([777536a](https://github.com/andletenkov/decisium/commit/777536a0df5d3ff3d9131d73b23ac6681947d5c6))
+* a quoted label of a check's subject is not its value ([#169](https://github.com/andletenkov/decisium/issues/169)) ([#172](https://github.com/andletenkov/decisium/issues/172)) ([83c360a](https://github.com/andletenkov/decisium/commit/83c360ad3c3f84dfe68bdecbb56ad1b46954198e))
+* an action waits for a target not on the page yet ([#154](https://github.com/andletenkov/decisium/issues/154)) ([#165](https://github.com/andletenkov/decisium/issues/165)) ([3c8b666](https://github.com/andletenkov/decisium/commit/3c8b6667ba3f444e525e4c4e5c90d8d469096b63))
+* every pointer action moves first and presses at that point ([#152](https://github.com/andletenkov/decisium/issues/152)) ([#162](https://github.com/andletenkov/decisium/issues/162)) ([770e4be](https://github.com/andletenkov/decisium/commit/770e4be9dd82cf4bbdd90bacc25dfc736b3309d5))
+* every readable element is a drag/gesture target ([#153](https://github.com/andletenkov/decisium/issues/153)) ([#164](https://github.com/andletenkov/decisium/issues/164)) ([ddc6328](https://github.com/andletenkov/decisium/commit/ddc6328861adb99718eb8851c03af575d3745653))
+* press a key the Step states before it ends DONE ([#161](https://github.com/andletenkov/decisium/issues/161)) ([1f2fed6](https://github.com/andletenkov/decisium/commit/1f2fed665fd5341e09a5230c673689908fe52b9f))
+* press redrawn controls and controls in frames at the pointer ([#152](https://github.com/andletenkov/decisium/issues/152)) ([#166](https://github.com/andletenkov/decisium/issues/166)) ([42fe89c](https://github.com/andletenkov/decisium/commit/42fe89ccd3d05ce79165e06539b1cce6b5335b60))
+* read content that paints nothing as not shown ([#151](https://github.com/andletenkov/decisium/issues/151)) ([#163](https://github.com/andletenkov/decisium/issues/163)) ([e9c75e1](https://github.com/andletenkov/decisium/commit/e9c75e112a30724a0ebac44ef34682afd279f106))
+* TYPE into a contenteditable field checks the text it renders ([#167](https://github.com/andletenkov/decisium/issues/167)) ([#171](https://github.com/andletenkov/decisium/issues/171)) ([c03e60e](https://github.com/andletenkov/decisium/commit/c03e60ede8c4e4e4e2040fc99af0744dbc3b58ae))
+
+
+### Performance Improvements
+
+* TYPE reads its effect in the refocus call ([#173](https://github.com/andletenkov/decisium/issues/173)) ([3fbfa90](https://github.com/andletenkov/decisium/commit/3fbfa90eed9b9354d35ba63febad76b5b5769388))
+
+
+### Code Refactoring
+
+* actions do not judge their own effect ([#149](https://github.com/andletenkov/decisium/issues/149)) ([d6ec787](https://github.com/andletenkov/decisium/commit/d6ec78767f7855ed23c3c837a87986dbff8aa5b2))
+
 ## [1.0.0](https://github.com/andletenkov/decisium/compare/v0.5.4...v1.0.0) (2026-11-28)
 
 
