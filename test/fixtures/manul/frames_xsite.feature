@@ -1,4 +1,4 @@
-@bug:155 @url:http://127.0.0.1:4791/pay.html
+@url:http://127.0.0.1:4791/pay.html
 Feature: A payment form in a cross-site frame
 
   Scenario: Fill, submit and pay inside the frame
