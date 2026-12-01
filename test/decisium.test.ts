@@ -6,6 +6,7 @@ import {
   gate,
   GATE_TARGET_MARGIN,
   GATE_TARGET_TOP,
+  PAGE,
   type Assessment,
   type Decider,
   type Pick,
@@ -1597,6 +1598,23 @@ test("a key the Step states is pressed before it ends DONE (issue #155)", async 
     const r = await runStep(`I enter "4242" as the card and press Enter`, b, decider, () => {});
     assert.equal(r.outcome, "DONE");
     assert.match((await b.observe()).pageText, /Checked 4242/);
+    // A key named twice is pressed twice: Jev pressed the first Tab, the second is the Step's too.
+    const keys: string[] = [];
+    const tabbing: Decider = {
+      ...oracle,
+      async turn(_s, _o, recent) {
+        return recent.length
+          ? { done: 1, target: sure("none") }
+          : { done: 0, target: sure(PAGE), action: sure("press Tab") };
+      },
+    };
+    const execute = b.execute.bind(b);
+    b.execute = async (a: Action) => {
+      if (a.verb === "PRESS") keys.push(a.value!);
+      return execute(a);
+    };
+    assert.equal((await runStep("I press Tab, wait and press Tab", b, tabbing, () => {})).outcome, "DONE");
+    assert.deepEqual(keys, ["Tab", "Tab"]);
   } finally {
     await b.close();
   }
