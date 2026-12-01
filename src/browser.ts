@@ -185,6 +185,28 @@ const factsIn = (els: Element[]) =>
     return out.length ? [[i, out] as [number, string[]]] : [];
   });
 
+/**
+ * After TYPE's blur, in one call: refocuses the field when asked, then whether it holds `typed`; undefined when the blur
+ * removed it (re-rendered: read the current one). Runs in the page.
+ */
+const afterType = (el: Element, [typed, refocus]: [string, boolean]) => {
+  if (!el.isConnected) return undefined;
+  // Keep TYPE → Enter working unless on-leave validation took focus, or hid or disabled the field.
+  if (refocus && document.activeElement === document.body && el.checkVisibility() && !el.matches(":disabled"))
+    (el as HTMLElement).focus();
+  if (!(el as HTMLElement).isContentEditable) return (el as HTMLInputElement).value === typed;
+  // A contenteditable holds markup, not a string: it keeps typed spaces as NBSPs and counts line breaks by its blocks
+  // (#167). Not rendered (an editor hidden on blur), innerText is textContent: no line breaks.
+  const shown = el.checkVisibility();
+  const lines = (s: string) =>
+    s
+      .replaceAll("\u00a0", " ")
+      .replace(/\n+/g, shown ? "\n" : "")
+      .replace(/^\n|\n$/g, "");
+  // biome-ignore lint/performance/useDomNodeTextContent: textContent drops the line breaks between blocks.
+  return lines((el as HTMLElement).innerText) === lines(typed);
+};
+
 /** Hover moves the mouse only; an element that never stops moving (a tooltip shifting the layout) fails fast (task 0042). */
 const HOVER_TIMEOUT_MS = 2000;
 
@@ -1258,6 +1280,7 @@ export class Browser {
           const typed = this.typed(value);
           await target.fill(typed, opts);
           const field = await (await now()).elementHandle();
+          let held: boolean | undefined; // undefined: not read yet
           if (field) {
             try {
               const left = await this.unblocked(
@@ -1267,39 +1290,14 @@ export class Browser {
                 }),
               );
               if (!left || this.open) return; // A blur dialog is answered in a later Turn; never refocus behind it.
-              await field.evaluate((el) => {
-                // Keep TYPE → Enter working unless on-leave validation took focus or removed the field.
-                if (
-                  document.activeElement === document.body &&
-                  el.isConnected &&
-                  el.checkVisibility() &&
-                  !el.matches(":disabled")
-                )
-                  (el as HTMLElement).focus();
-              });
+              held = await field.evaluate(afterType, [typed, true] as [string, boolean]);
             } finally {
               await field.dispose();
             }
           }
           // Message omits the values: the field may be a password.
-          const holds = await (await now()).evaluate(
-            (el, typed) => {
-              // A contenteditable holds markup, not a string: it keeps typed spaces as NBSPs and counts line breaks
-              // by its blocks (#167). Not rendered (an editor hidden on blur), innerText is textContent: no line breaks.
-              const shown = el.checkVisibility();
-              const lines = (s: string) =>
-                s
-                  .replaceAll("\u00a0", " ")
-                  .replace(/\n+/g, shown ? "\n" : "")
-                  .replace(/^\n|\n$/g, "");
-              // biome-ignore lint/performance/useDomNodeTextContent: textContent drops the line breaks between blocks.
-              if ((el as HTMLElement).isContentEditable) return lines((el as HTMLElement).innerText) === lines(typed);
-              return (el as HTMLInputElement).value === typed;
-            },
-            typed,
-            opts,
-          );
-          if (!holds) throw new Error("field does not hold the typed value after TYPE");
+          held ??= await (await now()).evaluate(afterType, [typed, false] as [string, boolean], opts);
+          if (!held) throw new Error("field does not hold the typed value after TYPE");
         } else {
           const label = this.typed(value);
           await target.selectOption({ label }, opts);
