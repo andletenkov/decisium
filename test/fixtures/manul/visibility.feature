@@ -9,3 +9,4 @@ Feature: Transparent text is not present
     And I should see "Half transparent"
     And I should see "Shown twice"
     And I should see "Fades in later"
+    And I should see the "Styled box" checkbox

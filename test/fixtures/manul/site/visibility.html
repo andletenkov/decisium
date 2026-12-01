@@ -9,6 +9,8 @@
 <!-- The same words twice: once transparent, once shown. -->
 <span style="opacity:0">Shown twice</span>
 <span>Shown twice</span>
+<!-- A native checkbox laid transparent over the box that draws it. -->
+<span style="position:relative;display:inline-block"><input type="checkbox" aria-label="Styled box" style="opacity:0;position:absolute;inset:0;margin:0"><span>[ ]</span></span>
 <!-- Fades in a second after load. -->
 <p id="fade" style="opacity:0;transition:opacity .2s">Fades in later</p>
 <script>setTimeout(function () { document.getElementById('fade').style.opacity = 1; }, 1000);</script>

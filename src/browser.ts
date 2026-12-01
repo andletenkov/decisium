@@ -98,7 +98,8 @@ const hiddenBoxesIn = (labels: Element[]) =>
     if (
       !(c instanceof HTMLInputElement) ||
       !/^(checkbox|radio)$/.test(c.type) ||
-      c.checkVisibility({ opacityProperty: true })
+      c.checkVisibility({ opacityProperty: true }) ||
+      (window as unknown as { __drawn?: (e: Element) => boolean }).__drawn?.(c)
     )
       return [];
     const text = (l.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -424,6 +425,22 @@ export class Browser {
         attributes: true,
         characterData: true,
       });
+      // A native control laid transparent over what draws it (a styled checkbox, a file input on a button): the user
+      // sees that drawing and works the control, so it counts as shown (transparentHidden, hiddenBoxesIn).
+      const box = (e: Element) => e.getBoundingClientRect();
+      (w as unknown as { __drawn: (e: Element) => boolean }).__drawn = (e) =>
+        e.matches("input, select, textarea") &&
+        [...(e.parentElement?.children ?? [])].some((s) => {
+          const [a, b] = [box(s), box(e)];
+          return (
+            s !== e &&
+            s.checkVisibility({ opacityProperty: true }) &&
+            a.left < b.right &&
+            b.left < a.right &&
+            a.top < b.bottom &&
+            b.top < a.bottom
+          );
+        });
 
       // Pending work, by id -> due time (ms since page start; Infinity for intervals, which never finish).
       const timers = new Map<unknown, number>(),
@@ -813,12 +830,16 @@ export class Browser {
           f
             .evaluate((on) => {
               type Was = [HTMLElement, string | null, string, string];
-              const w = window as unknown as { __observer?: MutationObserver; __transparent?: Was[] };
+              const w = window as unknown as {
+                __observer?: MutationObserver;
+                __transparent?: Was[];
+                __drawn?: (e: Element) => boolean;
+              };
               // By the page while hidden, or a fade still running (no mutation shows its end): still a change.
               let changed = false;
               if (on) {
                 const roots = [...document.querySelectorAll("*")].filter(
-                  (e) => getComputedStyle(e).opacity === "0" && !e.contains(document.activeElement),
+                  (e) => getComputedStyle(e).opacity === "0" && !e.contains(document.activeElement) && !w.__drawn?.(e),
                 );
                 // Each element under a root too: one with visibility:visible of its own would still show.
                 w.__transparent = [...new Set(roots.flatMap((r) => [r, ...r.querySelectorAll("*")]))]
@@ -830,7 +851,10 @@ export class Browser {
                     e.style.getPropertyPriority("visibility"),
                   ]);
                 for (const [e] of w.__transparent) e.style.setProperty("visibility", "hidden", "important");
-                changed = roots.some((r) => r.getAnimations().length);
+                // Finite ones only: an endless one (a hidden spinner) would make every read a change.
+                changed = roots.some((r) =>
+                  r.getAnimations().some((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)),
+                );
               }
               if (!on)
                 for (const [e, attr, value, priority] of w.__transparent ?? []) {
