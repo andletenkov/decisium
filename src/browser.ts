@@ -170,6 +170,13 @@ const factsIn = (els: Element[]) =>
     const out: string[] = [];
     const style = getComputedStyle(e);
     if (e.getAttribute("draggable") === "true") out.push("draggable");
+    // Own press handler: may start a pointer-event drag; native controls have a role that makes them targets already.
+    else if (
+      !e.matches("a[href], button, input, select, textarea, summary, label, option, iframe") &&
+      ((window as unknown as { __pressed?: WeakSet<Element> }).__pressed?.has(e) ||
+        ["onmousedown", "onpointerdown", "ontouchstart"].some((h) => (e as unknown as Record<string, unknown>)[h]))
+    )
+      out.push("draggable");
     // What the snapshot cannot tell: a password field, a field typed into (an editable combobox is a search box with
     // suggestions, not a button-like one), a link marked aria-current. Read here, in the same pass, not per field.
     if (e.matches('input[type="password"]')) out.push("secret");
@@ -452,6 +459,14 @@ export class Browser {
           );
         });
 
+      // Elements with their own press listener (issue #153): a pointer-event drag handle has no other sign in the DOM.
+      const pressed = new WeakSet<EventTarget>();
+      (w as unknown as { __pressed: WeakSet<EventTarget> }).__pressed = pressed;
+      const add = EventTarget.prototype.addEventListener;
+      EventTarget.prototype.addEventListener = function (this: EventTarget, type, listener, options) {
+        if (/^(mouse|pointer)down$|^touchstart$/.test(type)) pressed.add(this);
+        return add.call(this, type, listener, options);
+      };
       // Pending work, by id -> due time (ms since page start; Infinity for intervals, which never finish).
       const timers = new Map<unknown, number>(),
         frames = new Set<number>(),
