@@ -95,9 +95,14 @@ const signalsIn = () => {
 const hiddenBoxesIn = (labels: Element[]) =>
   labels.flatMap((l, i) => {
     const c = (l as HTMLLabelElement).control;
-    if (!(c instanceof HTMLInputElement) || !/^(checkbox|radio)$/.test(c.type) || c.checkVisibility()) return [];
+    if (
+      !(c instanceof HTMLInputElement) ||
+      !/^(checkbox|radio)$/.test(c.type) ||
+      c.checkVisibility({ opacityProperty: true })
+    )
+      return [];
     const text = (l.textContent ?? "").replace(/\s+/g, " ").trim();
-    return text && l.checkVisibility() ? [[i, c.type, c.checked, text] as const] : [];
+    return text && l.checkVisibility({ opacityProperty: true }) ? [[i, c.type, c.checked, text] as const] : [];
   });
 
 /** Adds `[current]` to the given refs' lines (Playwright's snapshot drops aria-current). */
@@ -409,9 +414,16 @@ export class Browser {
     await page.context().addInitScript(() => {
       const w = window as unknown as Window & { __lastMutation: number; __pending: () => number; __soon: () => number };
       w.__lastMutation = performance.now();
-      new MutationObserver(() => {
+      // Kept so the marks transparentHidden puts on can be dropped unseen.
+      (w as unknown as { __observer: MutationObserver }).__observer = new MutationObserver(() => {
         w.__lastMutation = performance.now();
-      }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+      });
+      (w as unknown as { __observer: MutationObserver }).__observer.observe(document, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
 
       // Pending work, by id -> due time (ms since page start; Infinity for intervals, which never finish).
       const timers = new Map<unknown, number>(),
@@ -779,6 +791,66 @@ export class Browser {
    * the refs of the page snapshot stop resolving, so the page is snapshotted again after the reads: it reuses the refs.
    */
   private async named(): Promise<AriaNode[]> {
+    await this.transparentHidden(true);
+    try {
+      return await this.namedNow();
+    } finally {
+      await this.transparentHidden(false);
+    }
+  }
+
+  /**
+   * Hides transparent (opacity:0) elements in every frame with `visibility:hidden`, which looks the same and which the
+   * snapshot drops, or shows them back: Playwright's snapshot keeps them, but a user sees nothing there (issue #151;
+   * aria-hidden would not do, the "ai" snapshot keeps those). The focused element stays: hiding it would blur it.
+   * These marks never show as a page change: our observer's records of them are dropped.
+   * shortcut: open shadow roots are not searched, walk them if a page needs it.
+   */
+  private async transparentHidden(on: boolean) {
+    await Promise.all(
+      this.page.frames().map(
+        (f) =>
+          f
+            .evaluate((on) => {
+              type Was = [HTMLElement, string | null, string, string];
+              const w = window as unknown as { __observer?: MutationObserver; __transparent?: Was[] };
+              // By the page while hidden, or a fade still running (no mutation shows its end): still a change.
+              let changed = false;
+              if (on) {
+                const roots = [...document.querySelectorAll("*")].filter(
+                  (e) => getComputedStyle(e).opacity === "0" && !e.contains(document.activeElement),
+                );
+                // Each element under a root too: one with visibility:visible of its own would still show.
+                w.__transparent = [...new Set(roots.flatMap((r) => [r, ...r.querySelectorAll("*")]))]
+                  .filter((e): e is HTMLElement => "style" in e)
+                  .map((e) => [
+                    e,
+                    e.hasAttribute("style") ? e.style.cssText : null,
+                    e.style.getPropertyValue("visibility"),
+                    e.style.getPropertyPriority("visibility"),
+                  ]);
+                for (const [e] of w.__transparent) e.style.setProperty("visibility", "hidden", "important");
+                changed = roots.some((r) => r.getAnimations().length);
+              }
+              if (!on)
+                for (const [e, attr, value, priority] of w.__transparent ?? []) {
+                  if (value) e.style.setProperty("visibility", value, priority);
+                  else e.style.removeProperty("visibility");
+                  if (attr === null && e.getAttribute("style") === "") e.removeAttribute("style");
+                  changed ||= (e.hasAttribute("style") ? e.style.cssText : null) !== attr;
+                }
+              const ours = new Set(w.__transparent?.map(([e]) => e));
+              const records = w.__observer?.takeRecords() ?? [];
+              if (changed || records.some((r) => r.attributeName !== "style" || !ours.has(r.target as HTMLElement)))
+                (w as unknown as { __lastMutation: number }).__lastMutation = performance.now();
+              if (!on) w.__transparent = undefined;
+            }, on)
+            .catch(() => {}), // mid-navigation or a frame gone: its next read is fresh
+      ),
+    );
+  }
+
+  private async namedNow(): Promise<AriaNode[]> {
     const snap = async () => (await this.page.ariaSnapshotJSON({ mode: "ai" })) as AriaNode[];
     const nameless = (nodes: AriaNode[]): Exclude<AriaNode, string>[] =>
       nodes.flatMap((n) =>
@@ -841,7 +913,7 @@ export class Browser {
                     ...new Set(
                       scope
                         .flatMap((s) => [...s.querySelectorAll("a[href]")])
-                        .filter((e) => !e.checkVisibility())
+                        .filter((e) => !e.checkVisibility({ opacityProperty: true }))
                         .map(name)
                         .filter(Boolean),
                     ),
@@ -873,7 +945,7 @@ export class Browser {
             .locator("[title]")
             .evaluateAll((els) =>
               els
-                .filter((e) => e.checkVisibility())
+                .filter((e) => e.checkVisibility({ opacityProperty: true }))
                 .map((e) => {
                   const name = (e.getAttribute("aria-label") || (e as HTMLElement).textContent || "")
                     .replace(/\s+/g, " ")

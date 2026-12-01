@@ -1,4 +1,4 @@
-@bug:151 @url:http://127.0.0.1:4791/visibility.html
+@url:http://127.0.0.1:4791/visibility.html
 Feature: Transparent text is not present
 
   Scenario: What cannot be seen, and what can
