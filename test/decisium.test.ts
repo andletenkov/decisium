@@ -3022,6 +3022,23 @@ test("Browser: TYPE into a contenteditable field checks the text it renders (#16
   }
 });
 
+test("Browser: TYPE checks the field the app re-rendered on blur", async () => {
+  // On blur the app swaps the field for a new one: the check reads the current field, which holds what it holds.
+  const swap = (keep: string) =>
+    `this.replaceWith(Object.assign(document.createElement('input'),{ariaLabel:this.ariaLabel,value:${keep}}))`;
+  const b = await Browser.open(
+    `data:text/html,<input aria-label="Kept" onblur="${swap("this.value")}"><input aria-label="Lost" onblur="${swap("''")}">`,
+  );
+  try {
+    const kept = (await b.observe()).elements.find((e) => e.name === "Kept")!;
+    await b.execute({ verb: "TYPE", ref: kept.ref, value: "value" });
+    const lost = (await b.observe()).elements.find((e) => e.name === "Lost")!;
+    await assert.rejects(b.execute({ verb: "TYPE", ref: lost.ref, value: "value" }), /does not hold the typed value/);
+  } finally {
+    await b.close();
+  }
+});
+
 test("Browser: TYPE blur dialogs unblock without restoring focus", async () => {
   const b = await Browser.open('data:text/html,<input aria-label="Note" onblur="alert(\'Check note\')">');
   try {
