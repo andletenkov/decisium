@@ -182,6 +182,14 @@ const factsIn = (els: Element[]) =>
 /** Hover moves the mouse only; an element that never stops moving (a tooltip shifting the layout) fails fast (task 0042). */
 const HOVER_TIMEOUT_MS = 2000;
 
+/** The engine DECISIUM_BROWSER names (issue #129): chromium (default) or firefox. Throws on anything else. */
+export function engine(env = process.env.DECISIUM_BROWSER) {
+  const name = env || "chromium";
+  if (name !== "chromium" && name !== "firefox")
+    throw new Error(`DECISIUM_BROWSER must be chromium or firefox, got ${JSON.stringify(env)}`);
+  return { name, type: name === "firefox" ? firefox : chromium };
+}
+
 export class Browser {
   private browser: PwBrowser;
   /** Public for client step definitions (`this.context` on the World, task 0048). */
@@ -384,9 +392,8 @@ export class Browser {
     network?: NetworkReplay,
     replay = false,
   ): Promise<Browser> {
-    // DECISIUM_BROWSER=firefox: the engine for cross-browser fixtures (issue #129); Chromium otherwise.
-    const ff = process.env.DECISIUM_BROWSER === "firefox";
-    const browser = await (ff ? firefox : chromium).launch({
+    const ff = engine().name === "firefox";
+    const browser = await engine().type.launch({
       headless: !headed,
       slowMo: Number(process.env.SLOWMO ?? 0), // SLOWMO=ms: pause per browser action for demos
       // Firefox's clipboard.readText() waits for the user to pick "Paste" from a menu: never, in a test.

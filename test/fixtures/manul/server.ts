@@ -34,8 +34,9 @@ export async function start(port = 4791): Promise<Server[]> {
       const s = createServer(handler).once("error", fail);
       s.listen(p, host, () => ok(s));
     });
-  // port + 1 on every address: both 127.0.0.1 and localhost (::1 or 127.0.0.1) reach it.
-  return Promise.all([listen(port, "127.0.0.1"), listen(port + 1)]);
+  // localhost is 127.0.0.1 or ::1, whichever the browser tries; a machine without IPv6 has no ::1 to serve.
+  const ipv6 = await listen(port + 1, "::1").catch(() => undefined);
+  return [...(await Promise.all([listen(port, "127.0.0.1"), listen(port + 1, "127.0.0.1")])), ...(ipv6 ? [ipv6] : [])];
 }
 
 if (import.meta.main) await start(Number(process.argv[2] ?? 4791));

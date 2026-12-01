@@ -3,8 +3,7 @@ import { noul } from "./decision-provider.ts";
 import { createProvider, credentialName, missingCredential } from "./providers.ts";
 import { settings } from "./options.ts";
 import { existsSync, readFileSync } from "node:fs";
-import { chromium } from "playwright";
-import { Browser } from "./browser.ts";
+import { Browser, engine } from "./browser.ts";
 import { parseFeature, toUrl, type Scenario } from "./feature.ts";
 
 /** Node with type stripping on by default: the CLI runs .ts files directly. */
@@ -29,7 +28,8 @@ export async function doctor(files: string[]): Promise<number> {
   };
 
   line(nodeOk(), `Node ${process.versions.node} (needs 22.18+ or 23.6+)`);
-  line(existsSync(chromium.executablePath()), `Chromium at ${chromium.executablePath()} (else: decisium install)`);
+  const { name, type } = engine();
+  line(existsSync(type.executablePath()), `${name} at ${type.executablePath()} (else: decisium install)`);
   const config = settings();
   const key = credentialName(config.provider);
   if (!process.env[key]) line(false, missingCredential(config.provider));

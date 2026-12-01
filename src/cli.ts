@@ -97,7 +97,7 @@ Exit codes: 0 passed, 1 a scenario failed, 2 configuration/infrastructure error.
   },
   install: {
     synopsis: "decisium install [--with-deps] [--only-shell] [--dry-run]",
-    notes: `Downloads the Chromium build this Decisium's Playwright drives (once per machine and version).
+    notes: `Downloads the Chromium (DECISIUM_BROWSER=firefox: Firefox) build this Decisium's Playwright drives (once per machine and version).
 --with-deps: also installs the system libraries Chromium needs (Linux, e.g. CI; may ask for sudo).
 --only-shell: only the headless shell (no --headed; smaller, e.g. for Docker images).
 --dry-run: only print what would be installed, and where.`,

@@ -14,6 +14,7 @@ const features = readdirSync(DIR).filter((f) => f.endsWith(".feature"));
 const tags = (f: string) => readFileSync(`${DIR}/${f}`, "utf8").split("\n")[0];
 
 const failing = new Set<string>(); // @bug features that failed in some engine
+const replayed = new Set<string>(); // engines whose run was read in full
 let servers: Awaited<ReturnType<typeof start>>;
 before(async () => {
   servers = await start();
@@ -52,7 +53,9 @@ for (const engine of ["chromium", "firefox"])
       (o) => o.stdout,
       (e: { stdout: string }) => e.stdout,
     );
-    const run = /Run directory: (\S+)/.exec(out)![1];
+    const match = /Run directory: (\S+)/.exec(out);
+    assert.ok(match, out);
+    const run = match[1];
     const steps = readFileSync(`${run}/trace.jsonl`, "utf8")
       .trim()
       .split("\n")
@@ -63,19 +66,25 @@ for (const engine of ["chromium", "firefox"])
       0,
       out,
     );
-    for (const f of features) {
-      const own = steps.filter((s) => s.at.startsWith(`${DIR}/${f}:`));
-      assert.ok(own.length, `${f} ran no Step\n${out}`);
-      const failed = own.filter((s) => !["DONE", "PASSED"].includes(s.outcome));
+    // Every feature's failures first, then the asserts: a failed assert must not leave the @bug test half a record.
+    const failures = features.map((f) =>
+      steps.filter((s) => s.at.startsWith(`${DIR}/${f}:`) && !["DONE", "PASSED"].includes(s.outcome)),
+    );
+    for (const [i, f] of features.entries()) if (tags(f).includes("@bug:") && failures[i].length) failing.add(f);
+    replayed.add(engine);
+    for (const [i, f] of features.entries()) {
+      assert.ok(
+        steps.some((s) => s.at.startsWith(`${DIR}/${f}:`)),
+        `${f} ran no Step\n${out}`,
+      );
+      const failed = failures[i];
       if (tags(f).includes("@expect-fail"))
         assert.deepEqual(
           failed.map((s) => s.outcome),
           ["BLOCKED"],
           f,
         );
-      else if (tags(f).includes("@bug:")) {
-        if (failed.length) failing.add(f);
-      } else
+      else if (!tags(f).includes("@bug:"))
         assert.deepEqual(
           failed.map((s) => `${s.at}: ${s.outcome} ${s.reason ?? ""}`),
           [],
@@ -84,7 +93,8 @@ for (const engine of ["chromium", "firefox"])
     }
   });
 
-test("every @bug feature still fails in some engine: a fixed bug drops its tag", () => {
+test("every @bug feature still fails in some engine: a fixed bug drops its tag", (t) => {
+  if (!replayed.has("chromium")) return t.skip("the Chromium replay did not run");
   assert.deepEqual(
     features.filter((f) => tags(f).includes("@bug:") && !failing.has(f)),
     [],
