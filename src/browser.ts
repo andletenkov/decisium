@@ -904,6 +904,8 @@ export class Browser {
     await this.inFrames(() => {
       const w = window as unknown as UnseenWindow;
       let changed = false;
+      // shortcut: a visibility the page set on a hidden element during the read is overwritten by the saved one; keep
+      // the page's if a page is seen doing that.
       for (const [e, attr, value, priority] of w.__unseen ?? []) {
         if (value) e.style.setProperty("visibility", value, priority);
         else e.style.removeProperty("visibility");
