@@ -1,5 +1,5 @@
-@bug:151 @url:http://127.0.0.1:4791/visibility.html
-Feature: Transparent text is not present
+@url:http://127.0.0.1:4791/visibility.html
+Feature: What paints nothing is not present
 
   Scenario: What cannot be seen, and what can
     Then I should not see "Opacity zero button"
@@ -9,3 +9,10 @@ Feature: Transparent text is not present
     And I should see "Half transparent"
     And I should see "Shown twice"
     And I should see "Fades in later"
+    And I should see the "Styled box" checkbox
+    And I should not see "Transparent words"
+    And I should not see "Zero size words"
+    And I should see "Sized again"
+    And I should see "Gradient words"
+    When I check the "Labelled box" checkbox
+    Then the "Labelled box" checkbox should be checked

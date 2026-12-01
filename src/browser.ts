@@ -95,10 +95,23 @@ const signalsIn = () => {
 const hiddenBoxesIn = (labels: Element[]) =>
   labels.flatMap((l, i) => {
     const c = (l as HTMLLabelElement).control;
-    if (!(c instanceof HTMLInputElement) || !/^(checkbox|radio)$/.test(c.type) || c.checkVisibility()) return [];
+    if (
+      !(c instanceof HTMLInputElement) ||
+      !/^(checkbox|radio)$/.test(c.type) ||
+      c.checkVisibility({ opacityProperty: true }) ||
+      (window as unknown as UnseenWindow).__drawn?.(c)
+    )
+      return [];
     const text = (l.textContent ?? "").replace(/\s+/g, " ").trim();
-    return text && l.checkVisibility() ? [[i, c.type, c.checked, text] as const] : [];
+    return text && l.checkVisibility({ opacityProperty: true }) ? [[i, c.type, c.checked, text] as const] : [];
   });
+
+/** The page state hideUnseen() keeps: each hidden element, its style attribute, and its own visibility and priority. */
+type UnseenWindow = {
+  __unseen?: [HTMLElement, string | null, string, string][];
+  __drawn?: (e: Element) => boolean;
+  __marked?: (changed: boolean) => void;
+};
 
 /** Adds `[current]` to the given refs' lines (Playwright's snapshot drops aria-current). */
 const markCurrent = (snapshot: string, refs: ReadonlySet<string>) =>
@@ -407,11 +420,37 @@ export class Browser {
     // In every document, new tabs included: the time of the last DOM mutation, and a count of work that can still change
     // the page on its own (timers, intervals, animation frames, open sockets). Requests are counted from Node.
     await page.context().addInitScript(() => {
-      const w = window as unknown as Window & { __lastMutation: number; __pending: () => number; __soon: () => number };
+      const w = window as unknown as Window &
+        UnseenWindow & { __lastMutation: number; __pending: () => number; __soon: () => number };
       w.__lastMutation = performance.now();
-      new MutationObserver(() => {
+      const observer = new MutationObserver(() => {
         w.__lastMutation = performance.now();
-      }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+      });
+      observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+      // Called by hideUnseen/showUnseen right after their marks, in the same task: drops the observer's records of the
+      // marks, which are no page change. One by the page meanwhile, or a change the step saw (changed), still counts.
+      w.__marked = (changed) => {
+        const ours = new Set(w.__unseen?.map(([e]) => e));
+        const records = observer.takeRecords();
+        if (changed || records.some((r) => r.attributeName !== "style" || !ours.has(r.target as HTMLElement)))
+          w.__lastMutation = performance.now();
+      };
+      // A native control laid transparent over what draws it (a styled checkbox, a file input on a button): the user
+      // sees that drawing and works the control, so it counts as shown (hideUnseen, hiddenBoxesIn).
+      const box = (e: Element) => e.getBoundingClientRect();
+      w.__drawn = (e) =>
+        e.matches("input, select, textarea") &&
+        [...(e.parentElement?.children ?? [])].some((s) => {
+          const [a, b] = [box(s), box(e)];
+          return (
+            s !== e &&
+            s.checkVisibility({ opacityProperty: true }) &&
+            a.left < b.right &&
+            b.left < a.right &&
+            a.top < b.bottom &&
+            b.top < a.bottom
+          );
+        });
 
       // Pending work, by id -> due time (ms since page start; Infinity for intervals, which never finish).
       const timers = new Map<unknown, number>(),
@@ -779,6 +818,116 @@ export class Browser {
    * the refs of the page snapshot stop resolving, so the page is snapshotted again after the reads: it reuses the refs.
    */
   private async named(): Promise<AriaNode[]> {
+    const marked = await this.hideUnseen();
+    try {
+      return await this.namedNow();
+    } finally {
+      if (marked.length) await this.showUnseen(marked);
+    }
+  }
+
+  /**
+   * Hides what a user cannot see in every frame with `visibility:hidden`, which looks the same and which the snapshot
+   * drops: Playwright's snapshot keeps it (issue #151; aria-hidden would not do, the "ai" snapshot keeps those).
+   * Unseen: an opacity:0 element and all under it, and a subtree that paints nothing (its text transparent or of size
+   * 0, no background, border, shadow, outline, pseudo-element content or replaced element). The focused element and its
+   * ancestors stay: hiding it would blur it. showUnseen() takes the marks off; neither shows as a page change.
+   * shortcut: open shadow roots are not searched, walk them if a page needs it.
+   */
+  private async hideUnseen() {
+    return this.inFrames(() => {
+      const w = window as unknown as UnseenWindow;
+      const clear = (c: string) => /^transparent$|rgba\(.*,\s*0\)$|\/\s*0\)$/.test(c);
+      const paints = (e: Element, s: CSSStyleDeclaration) => {
+        if (e.matches("img, svg, canvas, video, iframe, object, embed, picture, input, select, textarea, hr"))
+          return true;
+        const fill = s.getPropertyValue("-webkit-text-fill-color") || s.color;
+        const clipped = /text/.test(s.backgroundClip + s.getPropertyValue("-webkit-background-clip"));
+        const text = s.fontSize !== "0px" && (!clear(fill) || clipped || s.textShadow !== "none");
+        const box =
+          s.backgroundImage !== "none" ||
+          !clear(s.backgroundColor) ||
+          s.boxShadow !== "none" ||
+          (s.outlineStyle !== "none" && s.outlineWidth !== "0px") ||
+          ["Top", "Right", "Bottom", "Left"].some(
+            (side) =>
+              s.getPropertyValue(`border-${side.toLowerCase()}-style`) !== "none" &&
+              s.getPropertyValue(`border-${side.toLowerCase()}-width`) !== "0px" &&
+              !clear(s.getPropertyValue(`border-${side.toLowerCase()}-color`)),
+          ) ||
+          ["::before", "::after", "::marker"].some((p) => !/^(none|normal)$/.test(getComputedStyle(e, p).content));
+        return text || box;
+      };
+      const kept = new Set<Element>();
+      for (let e = document.activeElement; e; e = e.parentElement) kept.add(e);
+      const unseen = new Set<Element>();
+      const roots: Element[] = [];
+      // Whether e paints nothing; children before their parent. Not into what the snapshot drops anyway (display:none,
+      // content-visibility:hidden): that costs a style read per element, and is all of the time this takes.
+      const blank = (e: Element): boolean => {
+        const s = getComputedStyle(e);
+        if (s.display === "none" || s.contentVisibility === "hidden") return true;
+        if (s.opacity === "0" && !w.__drawn?.(e)) {
+          roots.push(e);
+          for (const d of [e, ...e.querySelectorAll("*")]) unseen.add(d);
+          return true;
+        }
+        const children = [...e.children].map(blank); // every child: each may hold an unseen part of its own
+        if (children.every(Boolean) && !paints(e, s)) return (unseen.add(e), true);
+        return false;
+      };
+      if (document.body) blank(document.body);
+      unseen.delete(document.body!);
+      w.__unseen = [...unseen]
+        .filter((e): e is HTMLElement => "style" in e && !kept.has(e))
+        .map((e) => [
+          e,
+          e.hasAttribute("style") ? e.style.cssText : null,
+          e.style.getPropertyValue("visibility"),
+          e.style.getPropertyPriority("visibility"),
+        ]);
+      if (!w.__unseen.length) return false;
+      for (const [e] of w.__unseen) e.style.setProperty("visibility", "hidden", "important");
+      // A visibility transition (transition: all) would keep it shown until its end: ours end now.
+      for (const [e] of w.__unseen)
+        for (const a of e.getAnimations()) if ((a as CSSTransition).transitionProperty === "visibility") a.finish();
+      // A fade still running shows its end with no mutation; finite ones only, a hidden spinner never ends.
+      w.__marked?.(
+        roots.some((r) => r.getAnimations().some((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))),
+      );
+      return true;
+    });
+  }
+
+  /** Takes hideUnseen()'s marks off; a change the page made meanwhile still counts as one. */
+  private async showUnseen(frames: Frame[]) {
+    await this.inFrames(() => {
+      const w = window as unknown as UnseenWindow;
+      let changed = false;
+      // shortcut: a visibility the page set on a hidden element during the read is overwritten by the saved one; keep
+      // the page's if a page is seen doing that.
+      for (const [e, attr, value, priority] of w.__unseen ?? []) {
+        if (value) e.style.setProperty("visibility", value, priority);
+        else e.style.removeProperty("visibility");
+        if (attr === null && e.getAttribute("style") === "") e.removeAttribute("style");
+        for (const a of e.getAnimations()) if ((a as CSSTransition).transitionProperty === "visibility") a.finish();
+        changed ||= (e.hasAttribute("style") ? e.style.cssText : null) !== attr;
+      }
+      w.__marked?.(changed);
+      w.__unseen = undefined;
+      return false;
+    }, frames);
+  }
+
+  /** Runs a hideUnseen/showUnseen step in every frame. */
+  /** Runs a hideUnseen/showUnseen step in the given frames; returns those where it hid something. */
+  private async inFrames(step: () => boolean, frames = this.page.frames()) {
+    // A frame mid-navigation or gone: its next read is fresh.
+    const hid = await Promise.all(frames.map((f) => f.evaluate(step).catch(() => false)));
+    return frames.filter((_, i) => hid[i]);
+  }
+
+  private async namedNow(): Promise<AriaNode[]> {
     const snap = async () => (await this.page.ariaSnapshotJSON({ mode: "ai" })) as AriaNode[];
     const nameless = (nodes: AriaNode[]): Exclude<AriaNode, string>[] =>
       nodes.flatMap((n) =>
@@ -841,7 +990,7 @@ export class Browser {
                     ...new Set(
                       scope
                         .flatMap((s) => [...s.querySelectorAll("a[href]")])
-                        .filter((e) => !e.checkVisibility())
+                        .filter((e) => !e.checkVisibility({ opacityProperty: true }))
                         .map(name)
                         .filter(Boolean),
                     ),
@@ -873,7 +1022,7 @@ export class Browser {
             .locator("[title]")
             .evaluateAll((els) =>
               els
-                .filter((e) => e.checkVisibility())
+                .filter((e) => e.checkVisibility({ opacityProperty: true }))
                 .map((e) => {
                   const name = (e.getAttribute("aria-label") || (e as HTMLElement).textContent || "")
                     .replace(/\s+/g, " ")
