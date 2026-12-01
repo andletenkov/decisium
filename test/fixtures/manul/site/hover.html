@@ -6,6 +6,8 @@
 <p class="slot"><a href="#" data-on="dblclick">Swap twice</a></p>
 <p class="slot"><a href="#" data-on="contextmenu">Swap right</a></p>
 <p class="slot"><a href="#" data-on="mouseenter">Swap hover</a></p>
+<!-- Redrawn every 200 ms, like a ticking widget: the control read is gone before the action reaches it. -->
+<p id="tick"></p>
 <p id="out">idle</p>
 <script>
 var out = document.getElementById('out');
@@ -20,5 +22,16 @@ document.querySelectorAll('.slot a').forEach(function(a){
   });
   a.addEventListener('click', function(e){ e.preventDefault(); });
 });
+var tick = document.getElementById('tick'), held = false; // not redrawn under a pressed button: a press can land
+tick.addEventListener('mousedown', function(){ held = true; });
+document.addEventListener('mouseup', function(){ setTimeout(function(){ held = false; }); });
+function draw(){
+  if (held) return;
+  var a = document.createElement('a'); a.href = '#'; a.textContent = 'Ticker';
+  a.addEventListener('click', function(e){ e.preventDefault(); out.textContent = 'ticked'; });
+  tick.replaceChildren(a);
+}
+draw();
+setInterval(draw, 200);
 </script>
 </body></html>

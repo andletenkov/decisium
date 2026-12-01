@@ -9,5 +9,5 @@ publish with 2FA: `npm stage list decisium`, `npm stage approve <id>`.
 After the release, freeze its fixture cassettes (issue #91): copy `test/fixtures/cookbook` and
 `test/fixtures/realistic` to `test/fixtures/compat/vX.Y.Z/`, write its `outcomes.json` from a `--record none` replay
 (see `test/compat.test.ts`), and open a PR. Every later PR replays them in CI with no Jev call. A change that alters a
-recorded resolution on purpose re-records the live fixture cassettes (label `re-record-approved`); the cassette diff
+recorded resolution on purpose re-records the live fixture cassettes; the cassette diff
 shows the change, and the release notes mention it.

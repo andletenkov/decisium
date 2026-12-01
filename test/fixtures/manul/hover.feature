@@ -16,3 +16,7 @@ Feature: A pointer moves first, then acts on what is under it
   Scenario: A hover over a link that replaces itself on hover
     When I hover over the "Swap hover" link
     Then I should see "hovered"
+
+  Scenario: A link redrawn before the click reaches it
+    When I click the "Ticker" link
+    Then I should see "ticked"
