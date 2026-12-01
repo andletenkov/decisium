@@ -1,0 +1,7 @@
+{
+  "model": "jev-1.14.0",
+  "run": "runs/2026-12-01T09-36-35-198Z",
+  "entries": {
+    "A link that replaces itself on hover: I click the \"Swap me\" link": {"confidence":{"target":0.5,"answer":0.8},"intent":{"attempt":false,"pressOnly":false,"clear":false},"turns":[{"done":0.01,"target":[[{"role":"link","name":"Swap me","container":""},1]],"action":[["click",0.99]]}],"decisions":[{"provenance":{"provider":"typesafe","requestedModel":"jev-1.14.0","resolvedModel":"jev-1.14.0"},"usage":{"inputTokens":1612,"outputTokens":619}},{"provenance":{"provider":"typesafe","requestedModel":"jev-1.14.0","resolvedModel":"jev-1.14.0"},"usage":{"inputTokens":805,"outputTokens":151}}]}
+  }
+}

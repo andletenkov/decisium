@@ -1,0 +1,3 @@
+site/ and files/ are copied from manul-browser (https://github.com/alexbeatnik/manul-browser),
+core/e2e/testdata at commit 97f63fa5b7489c1d95ec11f686990ea9b20b2906, licensed under the Apache
+License 2.0 (LICENSE in this folder). The .feature files port its hunts/*.hunt scenarios to Gherkin.

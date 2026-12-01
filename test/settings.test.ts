@@ -5,7 +5,7 @@ import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { approve, Cassette } from "../src/cassette.ts";
 import { verdict } from "../src/check.ts";
-import { Browser } from "../src/browser.ts";
+import { Browser, engine } from "../src/browser.ts";
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -447,4 +447,10 @@ test("settings: reportDir holds the run folders", () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("DECISIUM_BROWSER picks chromium or firefox and rejects anything else (issue #129)", () => {
+  assert.equal(engine(undefined).name, "chromium");
+  assert.equal(engine("firefox").name, "firefox");
+  assert.throws(() => engine("Firefox"), /chromium or firefox/);
 });

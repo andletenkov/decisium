@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   chromium,
+  firefox,
   type Browser as PwBrowser,
   type BrowserContext,
   type BrowserContextOptions,
@@ -180,6 +181,14 @@ const factsIn = (els: Element[]) =>
 
 /** Hover moves the mouse only; an element that never stops moving (a tooltip shifting the layout) fails fast (task 0042). */
 const HOVER_TIMEOUT_MS = 2000;
+
+/** The engine DECISIUM_BROWSER names (issue #129): chromium (default) or firefox. Throws on anything else. */
+export function engine(env = process.env.DECISIUM_BROWSER) {
+  const name = env || "chromium";
+  if (name !== "chromium" && name !== "firefox")
+    throw new Error(`DECISIUM_BROWSER must be chromium or firefox, got ${JSON.stringify(env)}`);
+  return { name, type: name === "firefox" ? firefox : chromium };
+}
 
 export class Browser {
   private browser: PwBrowser;
@@ -383,9 +392,16 @@ export class Browser {
     network?: NetworkReplay,
     replay = false,
   ): Promise<Browser> {
-    const browser = await chromium.launch({ headless: !headed, slowMo: Number(process.env.SLOWMO ?? 0) }); // SLOWMO=ms: pause per browser action for demos;
+    const ff = engine().name === "firefox";
+    const browser = await engine().type.launch({
+      headless: !headed,
+      slowMo: Number(process.env.SLOWMO ?? 0), // SLOWMO=ms: pause per browser action for demos
+      // Firefox's clipboard.readText() waits for the user to pick "Paste" from a menu: never, in a test.
+      ...(ff && { firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true } }),
+    });
     // Task 0062: copy buttons and paste need the clipboard; granted for every origin (file:// and localhost measured).
-    const permissions = [...(context.permissions ?? []), "clipboard-read", "clipboard-write"];
+    // Firefox rejects these permission names; its pref above grants the same.
+    const permissions = [...(context.permissions ?? []), ...(ff ? [] : ["clipboard-read", "clipboard-write"])];
     const page = await (await browser.newContext({ ...context, permissions })).newPage();
     if (trace) await page.context().tracing.start({ screenshots: true, snapshots: true });
     // In every document, new tabs included: the time of the last DOM mutation, and a count of work that can still change

@@ -1,0 +1,7 @@
+{
+  "model": "jev-1.14.0",
+  "run": "runs/2026-12-01T09-36-35-198Z",
+  "entries": {
+    "What cannot be seen, and what can: I should not see \"Opacity zero button\"": {"confidence":{"target":0.5,"answer":0.8},"intent":{"exact":false},"check":{"kind":{"choice":"presence","probabilities":{"value":0,"presence":1,"state":0,"fuzzy":0}},"negated":{"choice":"yes","probabilities":{"no":0.01,"yes":0.99}},"state":{"choice":"collapsed","probabilities":{"disabled":0.19,"enabled":0.07,"checked":0.01,"unchecked":0.12,"expanded":0.01,"collapsed":0.36,"selected":0,"unselected":0.1,"pressed":0.02,"unpressed":0.12}},"area":[["page",0.86]],"scoped":{"choice":"no","probabilities":{"no":0.89,"yes":0.11}}},"decisions":[{"provenance":{"provider":"typesafe","requestedModel":"jev-1.14.0","resolvedModel":"jev-1.14.0"},"usage":{"inputTokens":924,"outputTokens":296}},{"provenance":{"provider":"typesafe","requestedModel":"jev-1.14.0","resolvedModel":"jev-1.14.0"},"usage":{"inputTokens":1375,"outputTokens":312}}]}
+  }
+}

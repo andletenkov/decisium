@@ -1,0 +1,309 @@
+{
+  "model": "jev-1.14.0",
+  "run": "runs/2026-12-01T10-00-19-077Z",
+  "entries": {
+    "Fill a disabled field: the Edit Field should be disabled": {
+      "confidence": {
+        "target": 0.5,
+        "answer": 0.8
+      },
+      "intent": {
+        "exact": false
+      },
+      "check": {
+        "kind": {
+          "choice": "state",
+          "probabilities": {
+            "value": 0,
+            "presence": 0,
+            "state": 1,
+            "fuzzy": 0
+          }
+        },
+        "negated": {
+          "choice": "no",
+          "probabilities": {
+            "no": 0.98,
+            "yes": 0.02
+          }
+        },
+        "state": {
+          "choice": "disabled",
+          "probabilities": {
+            "disabled": 1,
+            "enabled": 0,
+            "checked": 0,
+            "unchecked": 0,
+            "expanded": 0,
+            "collapsed": 0,
+            "selected": 0,
+            "unselected": 0,
+            "pressed": 0,
+            "unpressed": 0
+          }
+        },
+        "subject": [
+          [
+            {
+              "role": "textbox",
+              "name": "Edit Field",
+              "container": ""
+            },
+            1
+          ]
+        ],
+        "scoped": {
+          "choice": "yes",
+          "probabilities": {
+            "no": 0.05,
+            "yes": 0.95
+          }
+        }
+      },
+      "decisions": [
+        {
+          "provenance": {
+            "provider": "typesafe",
+            "requestedModel": "jev-1.14.0",
+            "resolvedModel": "jev-1.14.0"
+          },
+          "usage": {
+            "inputTokens": 766,
+            "outputTokens": 231
+          }
+        },
+        {
+          "provenance": {
+            "provider": "typesafe",
+            "requestedModel": "jev-1.14.0",
+            "resolvedModel": "jev-1.14.0"
+          },
+          "usage": {
+            "inputTokens": 1216,
+            "outputTokens": 280
+          }
+        }
+      ]
+    },
+    "Fill a disabled field: I try to enter \"hello\" in the Edit Field": {
+      "confidence": {
+        "target": 0.5,
+        "answer": 0.8
+      },
+      "intent": {
+        "value": "hello",
+        "attempt": false,
+        "clear": false
+      },
+      "turns": [
+        {
+          "done": 0.02,
+          "target": [
+            [
+              {
+                "role": "button",
+                "name": "Enable the field",
+                "container": ""
+              },
+              1
+            ]
+          ],
+          "action": [
+            [
+              "click",
+              0.99
+            ]
+          ]
+        },
+        {
+          "done": 0.04,
+          "target": [
+            [
+              {
+                "role": "textbox",
+                "name": "Edit Field",
+                "container": ""
+              },
+              0.98
+            ]
+          ],
+          "action": [
+            [
+              "type",
+              0.88
+            ]
+          ],
+          "value": [
+            [
+              "hello",
+              0.83
+            ]
+          ]
+        },
+        {
+          "done": 0.95,
+          "target": [
+            [
+              {
+                "role": "textbox",
+                "name": "Edit Field",
+                "container": ""
+              },
+              0.51
+            ],
+            [
+              "none",
+              0.36
+            ]
+          ],
+          "action": [
+            [
+              "type",
+              0.8
+            ]
+          ]
+        }
+      ],
+      "decisions": [
+        {
+          "provenance": {
+            "provider": "typesafe",
+            "requestedModel": "jev-1.14.0",
+            "resolvedModel": "jev-1.14.0"
+          },
+          "usage": {
+            "inputTokens": 2047,
+            "outputTokens": 828
+          }
+        },
+        {
+          "provenance": {
+            "provider": "typesafe",
+            "requestedModel": "jev-1.14.0",
+            "resolvedModel": "jev-1.14.0"
+          },
+          "usage": {
+            "inputTokens": 803,
+            "outputTokens": 151
+          }
+        },
+        {
+          "provenance": {
+            "provider": "typesafe",
+            "requestedModel": "jev-1.14.0",
+            "resolvedModel": "jev-1.14.0"
+          },
+          "usage": {
+            "inputTokens": 891,
+            "outputTokens": 173
+          }
+        },
+        {
+          "provenance": {
+            "provider": "typesafe",
+            "requestedModel": "jev-1.14.0",
+            "resolvedModel": "jev-1.14.0"
+          },
+          "usage": {
+            "inputTokens": 438,
+            "outputTokens": 33
+          }
+        },
+        {
+          "provenance": {
+            "provider": "typesafe",
+            "requestedModel": "jev-1.14.0",
+            "resolvedModel": "jev-1.14.0"
+          },
+          "usage": {
+            "inputTokens": 973,
+            "outputTokens": 180
+          }
+        }
+      ]
+    },
+    "Fill a disabled field: the Edit Field should not be \"hello\"": {
+      "confidence": {
+        "target": 0.5,
+        "answer": 0.8
+      },
+      "intent": {
+        "exact": false
+      },
+      "check": {
+        "kind": {
+          "choice": "value",
+          "probabilities": {
+            "value": 0.99,
+            "presence": 0.01,
+            "state": 0,
+            "fuzzy": 0
+          }
+        },
+        "negated": {
+          "choice": "yes",
+          "probabilities": {
+            "no": 0,
+            "yes": 1
+          }
+        },
+        "state": {
+          "choice": "disabled",
+          "probabilities": {
+            "disabled": 0.54,
+            "enabled": 0.25,
+            "checked": 0,
+            "unchecked": 0.11,
+            "expanded": 0,
+            "collapsed": 0,
+            "selected": 0.01,
+            "unselected": 0.08,
+            "pressed": 0,
+            "unpressed": 0.01
+          }
+        },
+        "subject": [
+          [
+            {
+              "role": "textbox",
+              "name": "Edit Field",
+              "container": ""
+            },
+            1
+          ]
+        ],
+        "scoped": {
+          "choice": "yes",
+          "probabilities": {
+            "no": 0.01,
+            "yes": 0.99
+          }
+        }
+      },
+      "decisions": [
+        {
+          "provenance": {
+            "provider": "typesafe",
+            "requestedModel": "jev-1.14.0",
+            "resolvedModel": "jev-1.14.0"
+          },
+          "usage": {
+            "inputTokens": 903,
+            "outputTokens": 296
+          }
+        },
+        {
+          "provenance": {
+            "provider": "typesafe",
+            "requestedModel": "jev-1.14.0",
+            "resolvedModel": "jev-1.14.0"
+          },
+          "usage": {
+            "inputTokens": 1253,
+            "outputTokens": 288
+          }
+        }
+      ]
+    }
+  }
+}
