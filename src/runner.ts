@@ -587,12 +587,17 @@ async function act(
     const before = (await rt.stale?.()) ? await rt.observe() : obs;
     // Resolution and dispatch are apart (issue #135): the target must still be the same actionable control (a ref
     // names one element; `elements` holds no disabled one), else ask again. Not stale: the Turn's page is the page.
-    const still = el && before.elements.find((e) => e.ref === el.ref);
+    // A control the page redrew (a ticking widget) is the one control with its role and name in the same container.
+    const redrawn =
+      el && before.elements.filter((e) => e.role === el.role && e.name === el.name && e.parent?.ref === el.parent?.ref);
+    const still =
+      el && (before.elements.find((e) => e.ref === el.ref) ?? (redrawn?.length === 1 ? redrawn[0] : undefined));
     if (el && (!still || still.role !== el.role || still.name !== el.name)) {
       log(`  Target changed before acting: ${el.line}`);
       obs = before;
       continue;
     }
+    if (still && action.ref) action.ref = still.ref;
     log(`  Execute: ${described}`);
     try {
       await rt.execute(action);
