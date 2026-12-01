@@ -1005,16 +1005,17 @@ export class Browser {
    */
   private async reach(t: Locator, timeout: number): Promise<{ x: number; y: number } | undefined> {
     // Not scrollIntoViewIfNeeded: it times out in a cross-origin frame. Waits, like Playwright, until the box stays put
-    // for an animation frame: a moving element is not reached.
+    // for two animation frames: a moving element is not reached.
     await t.evaluate(
       async (e, until) => {
         e.scrollIntoView({ block: "nearest", inline: "nearest" });
         const at = () => JSON.stringify(e.getBoundingClientRect());
-        for (let was = at(); ; ) {
+        for (let was = at(), still = 0; still < 2; ) {
           await new Promise(requestAnimationFrame);
-          if (at() === was) return;
-          if (Date.now() > until) throw new Error("element is not stable");
-          was = at();
+          const now = at();
+          still = now === was ? still + 1 : 0;
+          if (!still && Date.now() > until) throw new Error("element is not stable");
+          was = now;
         }
       },
       Date.now() + timeout,
@@ -1025,6 +1026,21 @@ export class Browser {
     const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     await this.page.mouse.move(at.x, at.y);
     return at;
+  }
+
+  /** Whether `t` is what its middle point shows and can take a press; undefined when it went away while read. */
+  private async hit(t: Locator): Promise<boolean | undefined> {
+    return t
+      .evaluate(
+        (e) => {
+          const r = e.getBoundingClientRect();
+          const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return !!at && e.contains(at) && !e.matches(":disabled");
+        },
+        undefined,
+        { timeout: 1000 },
+      )
+      .catch(() => undefined);
   }
 
   private async perform({ verb, ref, to, value = "" }: Action): Promise<void> {
@@ -1048,20 +1064,30 @@ export class Browser {
       if (verb === "CLOSE_TAB") await from.close();
     } else {
       const target = this.at(ref!);
-      // The app may replace the control while re-rendering (a sorted list redrawn on change, a link swapped on hover):
-      // the control is then the one with the same role and name.
+      // The app may replace the control while re-rendering (a sorted list redrawn on change, a ticking widget): a
+      // locator by role and name inside its container finds the current one on every call, while the ref finds only
+      // the element read. Used when it names one control, as the runner identifies a redrawn one.
       const el = this.last?.elements.find((e) => e.ref === ref);
-      const now = async () =>
-        (await target.count()) || !el
-          ? target
-          : this.page.getByRole(el.role as Parameters<Page["getByRole"]>[0], { name: el.name, exact: true }).first();
+      const now = async () => {
+        if (!el) return target;
+        const p = el.parent;
+        const scope = !p ? this.page : p.role === "iframe" ? this.at(p.ref).contentFrame() : this.at(p.ref);
+        const same = scope.getByRole(el.role as Parameters<Page["getByRole"]>[0], { name: el.name, exact: true });
+        return (await same.count()) === 1 ? same : target;
+      };
       // A user's pointer reaches the control, then presses whatever is under it (issue #152): when the move itself
       // replaced the control (a link swapped on mouseenter), the press goes to the point, not to the detached element.
       const press = async (how: { button?: "left" | "right"; clickCount?: number } = {}) => {
         const t = await now();
         const at = await this.reach(t, opts.timeout);
-        if (!at || (await t.count())) await t.click({ ...opts, ...how });
-        else await this.page.mouse.click(at.x, at.y, how);
+        // Gone after the move: the move replaced it, and what is under the pointer gets the press.
+        if (at && !(await t.count())) return this.page.mouse.click(at.x, at.y, how);
+        // What is there and can take it: pressed without Playwright's retries, which a control redrawn faster than they
+        // run never passes. Else Playwright's click, which waits until it can (covered, disabled) or says why not.
+        const until = Date.now() + opts.timeout;
+        let there: boolean | undefined = false;
+        while (at && (there = await this.hit(t)) === undefined && Date.now() < until); // redrawn mid-read: read again
+        await t.click({ ...opts, ...how, force: !!there });
       };
       if (verb === "CLICK") await press();
       else if (verb === "HOVER") {
