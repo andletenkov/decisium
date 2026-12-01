@@ -13,3 +13,5 @@ Feature: Same-origin frames are entered
     Then I should see "Saved ada@example.com news=true plan=Pro"
     When I click "Deep button"
     Then I should see "inner clicked"
+    When I hover over "Deep button"
+    Then "Deep button" should be visible

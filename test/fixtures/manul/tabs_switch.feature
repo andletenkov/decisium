@@ -9,3 +9,5 @@ Feature: Going back and forth between open tabs
     And I should not see "In cart: 1"
     When I switch to the Product tab
     Then I should see "In cart: 1"
+    When I switch to the tab at tabs.html
+    Then I should see "Shop front"

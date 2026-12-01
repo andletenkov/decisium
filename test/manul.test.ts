@@ -1,6 +1,6 @@
 // Hard browser cases ported from manul-browser (issue #129): frames, tabs, shadow DOM, drag and drop, late content.
-// Their cassettes replay with no key in Chromium and Firefox. A feature tagged @bug:<issue> is a known failure, not
-// asserted; @expect-fail must fail (a number that is not on the page is not clicked).
+// Their cassettes replay with no key in Chromium and Firefox. A feature tagged @bug:<issue> is a known failure: it must
+// still fail in some engine, so its fix removes the tag. @expect-fail must end BLOCKED (no "Page 4": none is clicked).
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -13,6 +13,7 @@ const DIR = "test/fixtures/manul";
 const features = readdirSync(DIR).filter((f) => f.endsWith(".feature"));
 const tags = (f: string) => readFileSync(`${DIR}/${f}`, "utf8").split("\n")[0];
 
+const failing = new Set<string>(); // @bug features that failed in some engine
 let servers: Awaited<ReturnType<typeof start>>;
 before(async () => {
   servers = await start();
@@ -66,8 +67,15 @@ for (const engine of ["chromium", "firefox"])
       const own = steps.filter((s) => s.at.startsWith(`${DIR}/${f}:`));
       assert.ok(own.length, `${f} ran no Step\n${out}`);
       const failed = own.filter((s) => !["DONE", "PASSED"].includes(s.outcome));
-      if (tags(f).includes("@expect-fail")) assert.ok(failed.length, `${f} should fail`);
-      else if (!tags(f).includes("@bug:"))
+      if (tags(f).includes("@expect-fail"))
+        assert.deepEqual(
+          failed.map((s) => s.outcome),
+          ["BLOCKED"],
+          f,
+        );
+      else if (tags(f).includes("@bug:")) {
+        if (failed.length) failing.add(f);
+      } else
         assert.deepEqual(
           failed.map((s) => `${s.at}: ${s.outcome} ${s.reason ?? ""}`),
           [],
@@ -75,3 +83,10 @@ for (const engine of ["chromium", "firefox"])
         );
     }
   });
+
+test("every @bug feature still fails in some engine: a fixed bug drops its tag", () => {
+  assert.deepEqual(
+    features.filter((f) => tags(f).includes("@bug:") && !failing.has(f)),
+    [],
+  );
+});
