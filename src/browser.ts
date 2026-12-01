@@ -999,9 +999,37 @@ export class Browser {
     this.unsettled = true;
   }
 
+  /**
+   * Moves the mouse to the middle of `t`, scrolled into view, and returns that point; undefined when `t` has no box.
+   * A plain move, not Playwright's hover: that fails when the move itself replaces the element (issue #152).
+   */
+  private async reach(t: Locator, timeout: number): Promise<{ x: number; y: number } | undefined> {
+    // Not scrollIntoViewIfNeeded: it times out in a cross-origin frame. Waits, like Playwright, until the box stays put
+    // for an animation frame: a moving element is not reached.
+    await t.evaluate(
+      async (e, until) => {
+        e.scrollIntoView({ block: "nearest", inline: "nearest" });
+        const at = () => JSON.stringify(e.getBoundingClientRect());
+        for (let was = at(); ; ) {
+          await new Promise(requestAnimationFrame);
+          if (at() === was) return;
+          if (Date.now() > until) throw new Error("element is not stable");
+          was = at();
+        }
+      },
+      Date.now() + timeout,
+      { timeout },
+    );
+    const box = await t.boundingBox({ timeout });
+    if (!box) return undefined;
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await this.page.mouse.move(at.x, at.y);
+    return at;
+  }
+
   private async perform({ verb, ref, to, value = "" }: Action): Promise<void> {
     const opts = { timeout: settings().interactionTimeout }; // includes the navigation a click starts
-    if ((verb === "SCROLL" || verb === "SCROLL_UP") && ref) await this.at(ref).hover(opts); // the wheel scrolls what is under the mouse
+    if ((verb === "SCROLL" || verb === "SCROLL_UP") && ref) await this.reach(this.at(ref), opts.timeout); // the wheel scrolls what is under the mouse
     if (verb === "SCROLL" || verb === "SCROLL_UP") await this.page.mouse.wheel(0, verb === "SCROLL" ? 600 : -600);
     else if (verb === "ENTER") await this.page.keyboard.press("Enter");
     else if (verb === "PRESS")
@@ -1027,34 +1055,35 @@ export class Browser {
         (await target.count()) || !el
           ? target
           : this.page.getByRole(el.role as Parameters<Page["getByRole"]>[0], { name: el.name, exact: true }).first();
-      // A user's pointer reaches the control before pressing it; what is there then gets the press (issue #152).
-      // A plain mouse move: Playwright's hover fails when the move itself replaces the control.
-      const reach = async () => {
-        // Not Playwright's scrollIntoViewIfNeeded: it times out in a cross-origin frame, and a trial hover moves the mouse.
-        await target.evaluate((e) => e.scrollIntoView({ block: "nearest", inline: "nearest" }), undefined, opts);
-        const box = await target.boundingBox(opts);
-        if (box) await this.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      // A user's pointer reaches the control, then presses whatever is under it (issue #152): when the move itself
+      // replaced the control (a link swapped on mouseenter), the press goes to the point, not to the detached element.
+      const press = async (how: { button?: "left" | "right"; clickCount?: number } = {}) => {
+        const t = await now();
+        const at = await this.reach(t, opts.timeout);
+        if (!at || (await t.count())) await t.click({ ...opts, ...how });
+        else await this.page.mouse.click(at.x, at.y, how);
       };
-      const click = async (o: Parameters<Locator["click"]>[0] = opts) => {
-        await reach();
-        await (await now()).click(o);
-      };
-      if (verb === "CLICK") await click();
-      else if (verb === "HOVER") await target.hover({ timeout: HOVER_TIMEOUT_MS });
-      else if (verb === "DBLCLICK") {
-        await reach();
-        await (await now()).dblclick(opts);
-      } else if (verb === "RIGHTCLICK") await click({ ...opts, button: "right" });
-      else if (verb === "DRAG") await target.dragTo(this.at(to!), opts);
-      else if (verb === "PASTE") {
-        await click();
+      if (verb === "CLICK") await press();
+      else if (verb === "HOVER") {
+        const t = await now();
+        if (!(await this.reach(t, HOVER_TIMEOUT_MS))) await t.hover({ timeout: HOVER_TIMEOUT_MS }); // not laid out yet
+      } else if (verb === "DBLCLICK") await press({ clickCount: 2 });
+      else if (verb === "RIGHTCLICK") await press({ button: "right" });
+      else if (verb === "DRAG") {
+        const from = await now();
+        if (!(await this.reach(from, opts.timeout))) return from.dragTo(this.at(to!), opts);
+        await this.page.mouse.down();
+        if (!(await this.reach(this.at(to!), opts.timeout))) throw new Error("the drop target is not shown");
+        await this.page.mouse.up();
+      } else if (verb === "PASTE") {
+        await press();
         await this.page.keyboard.press("ControlOrMeta+V");
       } else if (verb === "UPLOAD") {
         const path = resolve(this.files, value);
         if (!existsSync(path) || !statSync(path).isFile())
           throw new Error(`no file "${value}" next to the feature file`);
         // File inputs are often hidden behind a button: the click opens the chooser, which gets the file.
-        const [chooser] = await Promise.all([this.page.waitForEvent("filechooser", opts), click()]);
+        const [chooser] = await Promise.all([this.page.waitForEvent("filechooser", opts), press()]);
         await chooser.setFiles(path, opts);
       } else {
         if (verb === "TYPE") {
