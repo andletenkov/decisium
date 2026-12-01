@@ -10,6 +10,7 @@ import {
   grouped,
   TOGGLES,
   NotYet,
+  notYetHere,
   named,
   fmt,
   PAGE,
@@ -74,6 +75,9 @@ export interface StepResult {
   /** PASSED resting on a barely-confident Jev answer: which answers, for the warning (task 0027). */
   marginal?: string;
 }
+
+/** A Step's target did not arrive in time: the last answer, `waited`, stands. */
+class TargetNeverCame extends Error {}
 
 /** `ask` on `obs`, re-observing after each change while it throws NotYet. */
 async function settled<T>(
@@ -461,7 +465,22 @@ async function act(
     }
 
     let t: TurnAnswer;
-    [obs, t] = await settled(rt, obs, (o) => decider.turn(said, o, recent, attempt, read.keys));
+    // Like a Playwright locator, a target not on the page yet is waited for (up to checkTimeout, as a check) before BLOCKED.
+    let waited: [Observation, TurnAnswer] | undefined;
+    // "none" changes only with the controls on offer: a page change that brings none is not asked about again.
+    const controls = (o: Observation) => o.elements.map((e) => `${e.role} ${e.name}`).join("\n");
+    try {
+      [obs, t] = await settled(rt, obs, async (o) => {
+        if (waited && controls(o) === controls(waited[0])) throw new NotYet(new TargetNeverCame());
+        const a = await decider.turn(said, o, recent, attempt, read.keys);
+        if (!notYetHere(a, turn - 1)) return a;
+        waited = [o, a];
+        throw new NotYet(new TargetNeverCame());
+      });
+    } catch (err) {
+      if (!(err instanceof TargetNeverCame) || !waited) throw err;
+      [obs, t] = waited;
+    }
     t = { ...t, target: grouped(t.target, obs, t.action) }; // equivalent targets count as one (task 0065)
     log(`  Decision: done=${t.done.toFixed(2)}${t.action ? ` action: ${fmt(t.action)}` : ""} target: ${fmt(t.target)}`);
     // One completion bar before and after acting (ADR 0002): `none` means "nothing helps", not "finished".

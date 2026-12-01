@@ -28,6 +28,12 @@ export const PAGE = "page";
  * target's elements to still exist when `done` is at least this.
  */
 export const DONE_THRESHOLD = 0.8;
+/**
+ * A Step's first Turn that finds nothing to act on: its target may not have arrived yet, so the Step waits for the page
+ * to change and asks again, as Playwright waits for a locator (issue #154). Not recorded: only the answer it acts on is.
+ */
+export const notYetHere = (a: TurnAnswer, turn: number) =>
+  turn === 0 && a.done < DONE_THRESHOLD && a.target.choice === "none";
 /** Roles a click switches on or off; a Step that reaches the wanted state ends on it (runner.ts). */
 export const TOGGLES = new Set(["checkbox", "switch", "menuitemcheckbox"]);
 
