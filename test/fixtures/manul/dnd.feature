@@ -1,4 +1,4 @@
-@bug:153 @url:http://127.0.0.1:4791/dnd.html
+@url:http://127.0.0.1:4791/dnd.html
 Feature: HTML5 and pointer drag and drop
 
   Scenario: Drag cards and a knob

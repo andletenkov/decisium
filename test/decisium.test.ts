@@ -43,6 +43,7 @@ test("parseSnapshot keeps actionable refs, attaches native options, drops wrappe
     [
       ["e8", "SELECT"],
       ["e5", "TYPE"],
+      ["e11", "CLICK"], // readable text is a target too (issue #153)
     ],
   );
   assert.deepEqual(obs.elements[0].options, ["1 week", "2 weeks"]);
@@ -2517,7 +2518,9 @@ test("dialogs: the Step that opened a dialog answers it; unsure or alert = dismi
     const unlock: Decider = {
       ...oracle,
       turn: async (_s, obs, recent) =>
-        recent.length ? { done: 1, target: sure("none") } : { done: 0, target: sure(obs.elements[0].ref) },
+        recent.length
+          ? { done: 1, target: sure("none") }
+          : { done: 0, target: sure(obs.elements.find((e) => e.role === "button")!.ref) },
       dialog: async () => sure("$PIN"),
     };
     assert.equal((await runStep(`I unlock it with "$PIN"`, secret, unlock, () => {})).outcome, "DONE");
@@ -3207,10 +3210,10 @@ test("renderSnapshot: names with colons and quotes survive as readable Subjects 
   assert.ok(!obs.text.includes("hunter2") && el("e7")?.value === MASK);
 });
 
-test("parseSnapshot: own pointer, tabindex or a column header makes a target; an inherited pointer cursor does not (task 0064)", () => {
+test("parseSnapshot: every readable element but a disabled one is a target (task 0064, issue #153)", () => {
   const snap = `- columnheader "Last Name" [ref=e1]\n- generic [ref=e2] [cursor=pointer]: -- Select --\n- cell "Smith" [ref=e3]\n- button "Off" [disabled] [ref=e4]\n- generic [ref=e5]: Menu`;
-  const refs = parseSnapshot(snap, new Set(), new Set(), new Set(["e4", "e5"])).elements.map((e) => e.ref);
-  assert.deepEqual(refs, ["e1", "e5"]); // e2 has only the cursor hint; e3 a plain cell; e4 disabled
+  const refs = parseSnapshot(snap).elements.map((e) => e.ref);
+  assert.deepEqual(refs, ["e1", "e2", "e3", "e5"]); // e4 disabled
 });
 
 test("runStep: a click must land on what the Step quotes, not on a lookalike", async () => {

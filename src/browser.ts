@@ -158,12 +158,10 @@ const markRefs = (snapshot: string, refs: ReadonlySet<string>, flag: string) =>
   refs.size ? snapshot.replace(/\[ref=(\w+)\]/g, (m, ref) => (refs.has(ref) ? `${m} [${flag}]` : m)) : snapshot;
 
 /** Facts the snapshot lacks, per element (tasks 0045, 0061, 0064); each stays separate for track B. */
-type Fact = "draggable" | "scrollable" | "pointer" | "tabindex" | "secret" | "editable" | "current" | "busy";
+type Fact = "draggable" | "scrollable" | "secret" | "editable" | "current" | "busy";
 
 /**
- * `factsIn`: indexes of `els` with a fact, and which. Runs in the page. Native controls are skipped for the target facts: their
- * role already makes them targets. `pointer`: own cursor, not inherited from the parent (OrangeHRM's select wrapper,
- * not the text inside it).
+ * `factsIn`: indexes of `els` with a fact, and which. Runs in the page.
  */
 const factsIn = (els: Element[]) =>
   els.flatMap((e, i) => {
@@ -184,11 +182,6 @@ const factsIn = (els: Element[]) =>
       out.push("busy");
     if (/auto|scroll/.test(style.overflowY) && e.scrollHeight > e.clientHeight && e !== document.scrollingElement)
       out.push("scrollable");
-    if (!e.matches("a[href], button, input, select, textarea, summary, label, option, iframe") && e.checkVisibility()) {
-      if (style.cursor === "pointer" && (!e.parentElement || getComputedStyle(e.parentElement).cursor !== "pointer"))
-        out.push("pointer");
-      if (e.hasAttribute("tabindex") && (e as HTMLElement).tabIndex >= 0) out.push("tabindex");
-    }
     return out.length ? [[i, out] as [number, string[]]] : [];
   });
 
@@ -775,7 +768,6 @@ export class Browser {
     this.stamp = signals?.stamp;
     this.print = print;
     const refs = (fact: Fact) => new Set([...found].filter(([, f]) => f.includes(fact)).map(([ref]) => ref));
-    const targets = new Set([...refs("pointer"), ...refs("tabindex")]);
     const snapshot = this.markBoxes(renderSnapshot(await this.named()), boxes);
     const combobox = new Set([...snapshot.matchAll(/- combobox\b[^\n]*\[ref=(\w+)\]/g)].map((m) => m[1]));
     const secret = refs("secret");
@@ -802,7 +794,7 @@ export class Browser {
     const tabs = this.context.pages();
     const where = tabs.length > 1 ? `${tabs.length} open, this is tab ${tabs.indexOf(this.page) + 1}` : undefined;
     return (this.cached = withPage(
-      parseSnapshot(marked, secret, editable, targets),
+      parseSnapshot(marked, secret, editable),
       this.mask(this.page.url()),
       pageTitle,
       where,
@@ -1209,7 +1201,9 @@ export class Browser {
       const press = async (how: { button?: "left" | "right"; clickCount?: number } = {}) => {
         const t = await now();
         const at = await this.reach(t, opts.timeout);
-        if (!at || (await t.count())) await t.click({ ...opts, ...how });
+        // Reached and still there: `force` skips the checks reach just made (a still box; replay 1.21x -> 1.50x), keeps the
+        // navigation wait.
+        if (!at || (await t.count())) await t.click({ ...opts, ...how, force: !!at });
         else await this.page.mouse.click(at.x, at.y, how);
       };
       if (verb === "CLICK") await press();

@@ -36,8 +36,15 @@ jobs:
           if git diff --name-only --diff-filter=MDR "$BASE"...HEAD | grep -q '^test/fixtures/compat/' && [ "$BREAK" != true ]; then
             echo "::error::test/fixtures/compat holds cassettes of released versions; change them only in a deliberate break, labelled compat-break"; exit 1
           fi
-          # Re-recording is changing an existing cassette; a new one (a new fixture, a new frozen release) is not.
+          # Re-recording is changing an existing cassette; a new one (a new fixture, a new frozen release) is not. Nor is
+          # the cassette of a known failure the PR fixes: its feature loses its @bug tag (test/manul.test.ts) here.
           rerecorded=$(git diff --name-only --diff-filter=MDR "$BASE"...HEAD | grep '^test/.*\.cassette\.json$' || true)
+          for c in $rerecorded; do
+            feature=${c%.cassette.json}.feature
+            if git show "$BASE:$feature" 2>/dev/null | head -1 | grep -q '@bug:' && ! head -1 "$feature" | grep -q '@bug:'; then
+              rerecorded=$(echo "$rerecorded" | grep -vxF "$c" || true)
+            fi
+          done
           if echo "$changed" | grep -q '^src/' && [ -n "$rerecorded" ] && [ "$APPROVED" != true ]; then
             echo "::error::this PR changes src/ and re-records test cassettes; add the re-record-approved label if that is intended"; exit 1
           fi

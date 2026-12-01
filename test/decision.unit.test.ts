@@ -106,11 +106,11 @@ test("capabilities: the page's, with tabs and the Step's keys; an element's by v
     ].join("\n"),
   );
   const [a, b, c, d, e] = obs.elements;
-  const gestures = ["hover", "double click", "right click"];
+  const gestures = ["hover", "double click", "right click", "drag"];
   assert.deepEqual(capabilities(a, obs), ["type", "paste", "enter", ...gestures]);
   assert.deepEqual(capabilities(b, obs), ["type", "paste", ...gestures]);
   assert.deepEqual(capabilities(c, obs), ["select", ...gestures]);
-  assert.deepEqual(capabilities(d, obs), ["click", "upload", ...gestures, "drag"]);
+  assert.deepEqual(capabilities(d, obs), ["click", "upload", ...gestures]);
   assert.deepEqual(capabilities(e, obs), ["click", "upload", ...gestures, "scroll down", "scroll up"]);
 });
 
@@ -140,6 +140,19 @@ test("grouped: same-name same-URL links sum into the first; buttons and other li
   assert.deepEqual(g.probabilities, { e1: 0.45, e3: 0.3, e4: 0.1, e5: 0.1, e6: 0.03, e7: 0.02 });
   assert.equal(grouped({ choice: "x", probabilities: {} }, obs).choice, "x");
   assert.equal(grouped({ choice: "none", probabilities: { none: 1 } }, obs).choice, "none");
+});
+
+test("grouped: an element that cannot do an action the page can is the page for it (issue #153)", () => {
+  const obs = parseSnapshot(
+    `- region "Messages" [ref=e1]\n- generic [ref=e2]: Loading...\n- region "Log" [scrollable] [ref=e3]`,
+  );
+  const p = { choice: PAGE, probabilities: { [PAGE]: 0.46, e1: 0.26, e2: 0.14, e3: 0.1, none: 0.04 } };
+  assert.deepEqual(grouped(p, obs, { choice: "wait", probabilities: {} }).probabilities, { [PAGE]: 0.96, none: 0.04 });
+  // A scrollable element can scroll itself: it stays apart; the others are the page.
+  const s = grouped(p, obs, { choice: "scroll down", probabilities: {} });
+  assert.equal(s.probabilities.e3, 0.1);
+  assert.equal(grouped(p, obs, { choice: "click", probabilities: {} }).probabilities.e1, 0.26);
+  assert.equal(grouped(p, obs, { choice: "press Escape", probabilities: {} }, ["Escape"]).probabilities.e2, undefined);
 });
 
 test("named and fmt: top three, highest first, elements by their line, special answers in words", () => {

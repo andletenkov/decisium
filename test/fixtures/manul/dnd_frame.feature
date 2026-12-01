@@ -1,4 +1,4 @@
-@bug:153 @url:http://127.0.0.1:4791/dndframe.html
+@url:http://127.0.0.1:4791/dndframe.html
 Feature: HTML5 and pointer drag inside a same-origin iframe
 
   Scenario: Drag cards and a knob

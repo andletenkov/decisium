@@ -119,7 +119,7 @@ const el = (line: string, more: Partial<ReturnType<typeof view>> = {}) => ({
 });
 
 test("parseSnapshot: the text Jev reads, which elements act, read and hold, and each element's fields", () => {
-  const obs = parseSnapshot(snap, new Set(["e6"]), new Set(["e7"]), new Set(["e19"]));
+  const obs = parseSnapshot(snap, new Set(["e6"]), new Set(["e7"]));
   assert.equal(
     obs.text,
     [
@@ -151,7 +151,7 @@ test("parseSnapshot: the text Jev reads, which elements act, read and hold, and 
     ].join("\n"),
   );
   const refs = (els: Element[]) => els.map((e) => e.ref).join();
-  assert.equal(refs(obs.elements), "e2,e3,e4,e5,e6,e7,e10,e15,e17,e18,e19,e20,e22");
+  assert.equal(refs(obs.elements), "e1,e2,e3,e4,e5,e6,e7,e10,e15,e17,e18,e19,e20,e21,e22"); // every readable one but disabled e12
   assert.equal(refs(obs.readable), "e1,e2,e3,e4,e5,e6,e7,e10,e12,e15,e17,e18,e19,e20,e21,e22,e8");
   assert.equal(refs(obs.areas), "e1,e8,e9,e11,e13,e14");
   assert.equal(
@@ -191,12 +191,12 @@ test("parseSnapshot: the text Jev reads, which elements act, read and hold, and 
   for (const [ref, want] of Object.entries(expected)) assert.deepEqual(view(byRef(obs, ref)), want, ref);
 });
 
-test("parseSnapshot: defaults treat nothing as secret, editable or a target; an empty value is not masked", () => {
+test("parseSnapshot: defaults treat nothing as secret or editable; a named generic is a target; an empty value is not masked", () => {
   const obs = parseSnapshot(
     [`- textbox "Password" [ref=e1]`, `- combobox "Search" [ref=e2]`, `- generic "Card" [ref=e3]`].join("\n"),
     new Set(["e1"]),
   );
-  assert.equal(obs.elements.map((e) => e.ref).join(), "e1,e2");
+  assert.equal(obs.elements.map((e) => e.ref).join(), "e1,e2,e3");
   assert.equal(obs.elements[0].value, "");
   assert.equal(obs.elements[1].verb, "CLICK");
   assert.equal(parseSnapshot(`- textbox "Name" [ref=e1]: Ada`).elements[0].value, "Ada");
