@@ -499,7 +499,7 @@ async function act(
       if (!(err instanceof TargetNeverCame) || !waited) throw err;
       [obs, t] = waited;
     }
-    t = { ...t, target: grouped(t.target, obs, t.action) }; // equivalent targets count as one (task 0065)
+    t = { ...t, target: grouped(t.target, obs, t.action, read.keys) }; // equivalent targets count as one (task 0065)
     log(`  Decision: done=${t.done.toFixed(2)}${t.action ? ` action: ${fmt(t.action)}` : ""} target: ${fmt(t.target)}`);
     // One completion bar before and after acting (ADR 0002): `none` means "nothing helps", not "finished".
     if (t.done >= DONE_THRESHOLD) return end("DONE");

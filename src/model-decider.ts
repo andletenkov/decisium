@@ -215,7 +215,9 @@ export class ModelDecider implements Decider {
       // A replay miss (issue #135): the element this Turn acted on when recorded, and why it no longer matches.
       ...(prior ? { recorded_target: `${prior.binding}; now: ${prior.why}` } : {}),
     };
-    const question = "Which element in `ui` should be interacted with next to accomplish `step`?";
+    // A drag names two elements; once every text is a target (issue #153) Jev picked the drop one up ("Done" 0.54).
+    const question =
+      "Which element in `ui` should be interacted with next to accomplish `step`? For a drag: the element to pick up, not the one to drop it onto.";
     const page = `page "${obs.readable.find((e) => e.ref === "title")?.value ?? ""}": the page itself (scroll it, wait, history, tabs, keys)`;
     const targets = await narrow(
       refs(obs.elements),

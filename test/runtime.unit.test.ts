@@ -18,7 +18,7 @@ test("Runtime Action step dismisses dialogs on errors, retains the message, and 
       b.actionStep(
         async () => {
           const obs = await b.observe();
-          await b.execute({ verb: "CLICK", ref: obs.elements[0].ref });
+          await b.execute({ verb: "CLICK", ref: obs.elements.find((e) => e.role === "button")!.ref });
           assert.equal((await b.observe()).dialog?.state, "open");
           throw error;
         },

@@ -158,25 +158,16 @@ const markRefs = (snapshot: string, refs: ReadonlySet<string>, flag: string) =>
   refs.size ? snapshot.replace(/\[ref=(\w+)\]/g, (m, ref) => (refs.has(ref) ? `${m} [${flag}]` : m)) : snapshot;
 
 /** Facts the snapshot lacks, per element (tasks 0045, 0061, 0064); each stays separate for track B. */
-type Fact = "draggable" | "scrollable" | "pointer" | "tabindex" | "secret" | "editable" | "current" | "busy";
+type Fact = "draggable" | "scrollable" | "secret" | "editable" | "current" | "busy";
 
 /**
- * `factsIn`: indexes of `els` with a fact, and which. Runs in the page. Native controls are skipped for the target facts: their
- * role already makes them targets. `pointer`: own cursor, not inherited from the parent (OrangeHRM's select wrapper,
- * not the text inside it).
+ * `factsIn`: indexes of `els` with a fact, and which. Runs in the page.
  */
 const factsIn = (els: Element[]) =>
   els.flatMap((e, i) => {
     const out: string[] = [];
     const style = getComputedStyle(e);
     if (e.getAttribute("draggable") === "true") out.push("draggable");
-    // Own press handler: may start a pointer-event drag; native controls have a role that makes them targets already.
-    else if (
-      !e.matches("a[href], button, input, select, textarea, summary, label, option, iframe") &&
-      ((window as unknown as { __pressed?: WeakSet<Element> }).__pressed?.has(e) ||
-        ["onmousedown", "onpointerdown", "ontouchstart"].some((h) => (e as unknown as Record<string, unknown>)[h]))
-    )
-      out.push("draggable");
     // What the snapshot cannot tell: a password field, a field typed into (an editable combobox is a search box with
     // suggestions, not a button-like one), a link marked aria-current. Read here, in the same pass, not per field.
     if (e.matches('input[type="password"]')) out.push("secret");
@@ -191,11 +182,6 @@ const factsIn = (els: Element[]) =>
       out.push("busy");
     if (/auto|scroll/.test(style.overflowY) && e.scrollHeight > e.clientHeight && e !== document.scrollingElement)
       out.push("scrollable");
-    if (!e.matches("a[href], button, input, select, textarea, summary, label, option, iframe") && e.checkVisibility()) {
-      if (style.cursor === "pointer" && (!e.parentElement || getComputedStyle(e.parentElement).cursor !== "pointer"))
-        out.push("pointer");
-      if (e.hasAttribute("tabindex") && (e as HTMLElement).tabIndex >= 0) out.push("tabindex");
-    }
     return out.length ? [[i, out] as [number, string[]]] : [];
   });
 
@@ -459,14 +445,6 @@ export class Browser {
           );
         });
 
-      // Elements with their own press listener (issue #153): a pointer-event drag handle has no other sign in the DOM.
-      const pressed = new WeakSet<EventTarget>();
-      (w as unknown as { __pressed: WeakSet<EventTarget> }).__pressed = pressed;
-      const add = EventTarget.prototype.addEventListener;
-      EventTarget.prototype.addEventListener = function (this: EventTarget, type, listener, options) {
-        if (/^(mouse|pointer)down$|^touchstart$/.test(type)) pressed.add(this);
-        return add.call(this, type, listener, options);
-      };
       // Pending work, by id -> due time (ms since page start; Infinity for intervals, which never finish).
       const timers = new Map<unknown, number>(),
         frames = new Set<number>(),
@@ -790,7 +768,6 @@ export class Browser {
     this.stamp = signals?.stamp;
     this.print = print;
     const refs = (fact: Fact) => new Set([...found].filter(([, f]) => f.includes(fact)).map(([ref]) => ref));
-    const targets = new Set([...refs("pointer"), ...refs("tabindex")]);
     const snapshot = this.markBoxes(renderSnapshot(await this.named()), boxes);
     const combobox = new Set([...snapshot.matchAll(/- combobox\b[^\n]*\[ref=(\w+)\]/g)].map((m) => m[1]));
     const secret = refs("secret");
@@ -817,7 +794,7 @@ export class Browser {
     const tabs = this.context.pages();
     const where = tabs.length > 1 ? `${tabs.length} open, this is tab ${tabs.indexOf(this.page) + 1}` : undefined;
     return (this.cached = withPage(
-      parseSnapshot(marked, secret, editable, targets),
+      parseSnapshot(marked, secret, editable),
       this.mask(this.page.url()),
       pageTitle,
       where,

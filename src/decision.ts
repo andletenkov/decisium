@@ -105,7 +105,7 @@ export function capabilities(target: Element | typeof PAGE, obs: Observation, ke
     "hover",
     "double click",
     "right click",
-    ...(/\[draggable\]/.test(target.state) ? ["drag"] : []),
+    "drag",
     ...(/\[scrollable\]/.test(target.state) ? ["scroll down", "scroll up"] : []),
   ];
 }
@@ -118,15 +118,25 @@ export const describeAction = (a: string) =>
  * Equivalent targets sum their confidence before the gate (task 0065, 0057): links with the same name and URL lead to
  * the same page (Wikipedia's two `Deutsch` links, 42% / 38%). The first keeps the sum. Buttons never: their handlers
  * may differ. With Enter as the action, the page and the focused field are one target too: the key goes to the field
- * (TodoMVC "I add a todo": enter 0.92, target field 0.48 / page 0.43).
+ * (TodoMVC "I add a todo": enter 0.92, target field 0.48 / page 0.43). Likewise an element that cannot do an action
+ * the page can (wait, a key, history) is the page for it: with every text a target (issue #153), "wait" split 0.46 page /
+ * 0.26 region / 0.14 "Loading..." (the-internet dynamic loading).
  */
-export function grouped(p: Pick, obs: Observation, action?: Pick): Pick {
+export function grouped(p: Pick, obs: Observation, action?: Pick, keys: string[] = []): Pick {
   const first = new Map<string, string>();
   const probabilities: Record<string, number> = {};
   const focused =
     action?.choice === "enter" ? obs.elements.find((e) => e.verb === "TYPE" && /\[active\]/.test(e.state)) : undefined;
+  const how = action?.choice;
+  const pageCan = !focused && how !== undefined && capabilities(PAGE, obs, keys).includes(how);
   for (const [key, v] of Object.entries(p.probabilities)) {
-    const k = key === PAGE && focused ? focused.ref : key;
+    const own = obs.elements.find((x) => x.ref === key);
+    const k =
+      key === PAGE && focused
+        ? focused.ref
+        : pageCan && own && !capabilities(own, obs, keys).includes(how)
+          ? PAGE
+          : key;
     const e = obs.elements.find((x) => x.ref === k);
     const id = e?.role === "link" && e.url ? `${e.name}|${e.url}` : undefined;
     const into = id ? (first.get(id) ?? (first.set(id, k), k)) : k;

@@ -22,8 +22,16 @@ const obs = withPage(
 const el = (ref: string) => obs.elements.find((e) => e.ref === ref)!;
 
 test("capabilities: each target offers only what it can do (task 0065)", () => {
-  assert.deepEqual(capabilities(el("e1"), obs), ["type", "paste", "enter", "hover", "double click", "right click"]); // focused: Enter
-  assert.ok(capabilities(el("e2"), obs).includes("drag") && !capabilities(el("e8"), obs).includes("drag"));
+  assert.deepEqual(capabilities(el("e1"), obs), [
+    "type",
+    "paste",
+    "enter",
+    "hover",
+    "double click",
+    "right click",
+    "drag",
+  ]); // focused: Enter
+  assert.ok(capabilities(el("e8"), obs).includes("drag")); // a pointer-event drag has no sign in the DOM (issue #153)
   assert.ok(capabilities(el("e3"), obs).includes("scroll up") && !capabilities(el("e8"), obs).includes("scroll up"));
   assert.deepEqual(capabilities(PAGE, obs, ["Escape", "Enter"]), [
     "scroll down",

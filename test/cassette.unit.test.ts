@@ -1076,7 +1076,7 @@ test("cassette: a replay miss inside a present object resolves again within that
   } as unknown as Decider;
   const a = await new Cassette(path, "m", "new").step("k", live).turn(step, cart("Delete"), []);
   assert.equal(a.target.choice, "b1");
-  assert.deepEqual(offered, ["b1"]);
+  assert.deepEqual(offered, ["c1", "b1"]); // the row's readable cell is a target too (issue #153)
 });
 
 test("cassette: a replay miss whose object is gone is reported, never guessed page-wide (issue #135)", async () => {
