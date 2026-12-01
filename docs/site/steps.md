@@ -49,7 +49,7 @@ Inputs take ISO values: `"2026-10-20"`, `"14:30"`. iframes and open shadow roots
 
 | To check | Write |
 |---|---|
-| A value | `the campaign status should be "Draft"` · `the Email field should be "ada@example.com"` |
+| A value | `the campaign status should be "Draft"` · `the "Email" field should be "ada@example.com"` |
 | Not a value | `the campaign status should not be "Scheduled"` |
 | An error | `the error should say "Set an activation date before scheduling"` |
 | Text on the page | `"Saved" should appear` |
@@ -66,7 +66,8 @@ States: disabled, enabled, checked, unchecked, expanded, collapsed, selected, pr
 (`the article should be well written`) runs only with `--judged`, as does any check code cannot read (`every row should show "English" in the Language
 column`): Jev judges it, code verifies the evidence, and it reports `JUDGED_PASSED` / `JUDGED_FAILED`.
 
-Quoted text is found as whole words, in a value or on the page: "Status: Draft" shows "Draft". It cannot tell a
+Quoted text is found as whole words, in a value or on the page: "Status: Draft" shows "Draft". A value check compares one
+quoted value; the quoted label of the element it checks (`"Email"`) is not one. It cannot tell a
 negated value ("Not Scheduled" shows "Scheduled"): quote the whole value where the app can show either. Absence, a missing table row and "exactly these
 rows" need the whole area on the screen and done loading; until then the check waits, then reports `UNVERIFIABLE`.
 The app's own signals count (`aria-busy`, a progress bar, a request in flight). An app that shows none while a list

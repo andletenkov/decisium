@@ -266,7 +266,14 @@ function evaluate(
     const subject = gate(a.subject) ? obs.readable.find((e) => e.ref === a.subject.choice) : undefined;
     if (subject?.offPage && plausible(a.kind).includes("value"))
       return { outcome: "UNVERIFIABLE", reason: `${subject.line} is not on the page`, inapplicable: true };
-    return inAreas(a, obs, log, "area", (scope) => meets(contains(values, scope, obs, expected), expected));
+    // The quoted name of the area, or on the page of the subject, is not text to look for (`"Milk" should not appear in
+    // the "Cart" list`, `the "Message" textbox should not contain "Bye"`).
+    return inAreas(a, obs, log, "area", (scope) =>
+      meets(
+        contains(expectedOf(values, scope ? scope.name : subject && labelOf(subject)), scope, obs, expected),
+        expected,
+      ),
+    );
   }
 
   if (kind === "state") {
@@ -276,18 +283,35 @@ function evaluate(
       return { outcome: "AMBIGUOUS", reason: `Jev is unsure which state the check means: ${named(a.state)}` };
     return bySubject(a, obs, "control", (ref) => meets(stateOf(ref, a, obs), true), weakGate("state", a.state));
   }
-  if (values.length !== 1)
-    return {
-      outcome: "UNVERIFIABLE",
-      reason: 'a value check needs exactly one quoted expected value (e.g. the status should be "Draft")',
-    };
+  if (!values.length) return ONE_VALUE;
   const { subject, columns } = byColumn(a.subject, obs);
   log(`  Subject: ${fmt(subject)}`);
   return bySubject({ ...a, subject }, obs, "element", (ref) => {
     const header = columns.get(ref);
-    const truth = header ? columnOf(header, obs, values[0], expected) : valueOf(ref, obs, values[0], expected, log);
-    return meets(truth, expected);
+    const el = header ?? subjectOf(ref, obs, "no element on the page shows what the check describes");
+    if (!("ref" in el)) return meets(el, expected);
+    const [value, ...more] = expectedOf(values, header ? cellText(header) : labelOf(el));
+    if (more.length) return ONE_VALUE;
+    return meets(header ? columnOf(header, obs, value, expected) : valueOf(el, obs, value, expected, log), expected);
   });
+}
+
+const ONE_VALUE: Reading = {
+  outcome: "UNVERIFIABLE",
+  reason: 'a value check needs exactly one quoted expected value (e.g. the status should be "Draft")',
+};
+
+/** An element's name, unless the name is what it shows (a cell "Draft"): an empty textbox is still labelled. */
+const labelOf = (el: Element) => (assertableText(el) === el.name && !el.value ? undefined : el.name);
+
+/**
+ * A check's expected values for the element it reads (issue #169): a quoted span that is that element's label names it
+ * (`the "Message" textbox should contain "Hi"`), it is not a value. The element is named once, and a lone span is the
+ * value (`the "Draft" field should be "Draft"` keeps one "Draft").
+ */
+function expectedOf(values: string[], label: string | undefined): string[] {
+  const i = label && values.length > 1 ? values.findIndex((v) => norm(v) === norm(label)) : -1;
+  return i < 0 ? values : values.toSpliced(i, 1);
 }
 
 /**
@@ -442,9 +466,7 @@ function stateOf(ref: string, a: Assessment, obs: Observation): Truth {
  * cannot tell "Not Scheduled" from "Scheduled for May": quote the whole value where that matters. `expected` false: the
  * check says it should not show it.
  */
-function valueOf(ref: string, obs: Observation, value: string, expected: boolean, log: (line: string) => void): Truth {
-  const el = subjectOf(ref, obs, "no element on the page shows what the check describes");
-  if (!("ref" in el)) return el;
+function valueOf(el: Element, obs: Observation, value: string, expected: boolean, log: (line: string) => void): Truth {
   const actual = assertableText(el);
   if (actual === undefined)
     return { unknown: "UNVERIFIABLE", reason: `${el.line} has no text to compare (only a label)`, inapplicable: true };

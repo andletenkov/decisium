@@ -143,7 +143,7 @@ that ends with unchecked actions as an error (exit code 1); after an Attempt, on
 </thead>
 <tbody><tr>
 <td>A value</td>
-<td><code>the campaign status should be &quot;Draft&quot;</code> · <code>the Email field should be &quot;ada@example.com&quot;</code></td>
+<td><code>the campaign status should be &quot;Draft&quot;</code> · <code>the &quot;Email&quot; field should be &quot;ada@example.com&quot;</code></td>
 </tr>
 <tr>
 <td>Not a value</td>
@@ -192,7 +192,8 @@ that ends with unchecked actions as an error (exit code 1); after an Attempt, on
 </tbody></table>
 <p>States: disabled, enabled, checked, unchecked, expanded, collapsed, selected, pressed. A subjective check
 (<code>the article should be well written</code>) runs only with <code>--judged</code>, as does any check code cannot read (<code>every row should show &quot;English&quot; in the Language column</code>): Jev judges it, code verifies the evidence, and it reports <code>JUDGED_PASSED</code> / <code>JUDGED_FAILED</code>.</p>
-<p>Quoted text is found as whole words, in a value or on the page: &quot;Status: Draft&quot; shows &quot;Draft&quot;. It cannot tell a
+<p>Quoted text is found as whole words, in a value or on the page: &quot;Status: Draft&quot; shows &quot;Draft&quot;. A value check compares one
+quoted value; the quoted label of the element it checks (<code>&quot;Email&quot;</code>) is not one. It cannot tell a
 negated value (&quot;Not Scheduled&quot; shows &quot;Scheduled&quot;): quote the whole value where the app can show either. Absence, a missing table row and &quot;exactly these
 rows&quot; need the whole area on the screen and done loading; until then the check waits, then reports <code>UNVERIFIABLE</code>.
 The app&#39;s own signals count (<code>aria-busy</code>, a progress bar, a request in flight). An app that shows none while a list
