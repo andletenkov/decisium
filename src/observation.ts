@@ -183,7 +183,7 @@ export function parseSnapshot(
       areas.add(o.el);
       if (ref && name) named.set(o.el, [...(named.get(o.el) ?? []), name]);
       if (words && VALUED(o.el.role) && !apart && lastApart <= i)
-        valueText.set(o.el, [...(valueText.get(o.el) ?? []), words]);
+        (valueText.get(o.el) ?? valueText.set(o.el, []).get(o.el)!).push(words); // in place: an editor has a child per line
     }
     const at = keep(secret && rest ? `${indent}- ${role}${name ? ` "${name}"` : ""}${attrs}: ${MASK}` : cap(raw));
 
