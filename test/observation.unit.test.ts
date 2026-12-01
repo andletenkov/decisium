@@ -256,6 +256,37 @@ test("parseSnapshot: a combobox's options stop at the next element, so a later o
   assert.equal(obs.elements[0].value, "");
 });
 
+test("parseSnapshot: a combobox or textbox showing its value in children reads all it shows, not hidden copies or inner controls", () => {
+  const obs = parseSnapshot(
+    [
+      `- combobox "Owning team" [ref=e1]:`,
+      `  - generic [ariaHidden] [ref=e2]: QA`,
+      `  - generic [ref=e3]: QA`,
+      `- combobox "Tags" [ref=e4]:`,
+      `  - text: Dev`,
+      `  - generic [ref=e5]:`,
+      `    - generic [ref=e6]: Ops`,
+      `  - button "Clear" [ref=e7]: ×`,
+      `  - listbox [ref=e8]:`,
+      `    - generic [ref=e9]: Other`,
+      `- textbox "Body" [ref=e10]:`,
+      `  - paragraph [ref=e11]: hello`,
+      `  - paragraph [ref=e12]:`,
+      `    - link "docs" [ref=e13]`,
+      `- generic [ariaHidden] [ref=e14]:`,
+      `  - combobox "Hidden" [ref=e15]:`,
+      `    - generic [ref=e16]: Shown`,
+    ].join("\n"),
+  );
+  const value = (ref: string) => obs.readable.find((e) => e.ref === ref)?.value;
+  assert.equal(value("e1"), "QA");
+  assert.equal(value("e4"), "Dev Ops");
+  assert.equal(value("e10"), "hello docs");
+  assert.equal(value("e15"), "Shown");
+  assert.ok(obs.text.includes(`combobox "Owning team" [ref=e1]`));
+  assert.equal(obs.readable.find((e) => e.ref === "e1")?.line, `combobox "Owning team" value="QA"`);
+});
+
 test("parseSnapshot: text only labelling a control keeps a wrapper hidden; a scrollable or named wrapper is kept", () => {
   const obs = parseSnapshot(
     [
