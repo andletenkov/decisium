@@ -1,4 +1,4 @@
-@bug:154 @url:http://127.0.0.1:4791/late.html
+@url:http://127.0.0.1:4791/late.html
 Feature: An action waits for a target that has not arrived yet
 
   Scenario: Products and a form that arrive late

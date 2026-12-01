@@ -929,6 +929,26 @@ test("runStep: nothing left to do after an action that changed the page is DONE,
     (await runStep("I add the backpack to the cart", rt, turns({ done: 0.7, target: none }), () => {})).outcome,
     "BLOCKED",
   );
+  // Its control arrives later (issue #154): the Step waits for the change and acts, as a Playwright locator waits.
+  // Jev is asked again only once a control arrives: a change of text alone cannot change "none".
+  const pages = ['- heading "Loading" [level=1]', '- heading "Loading." [level=1]', '- button "Add to cart" [ref=e1]'];
+  let shown = 0;
+  let asked = 0;
+  let clicks = 0;
+  const late: Runtime = {
+    ...rt,
+    observe: async () => parseSnapshot(pages[Math.min(shown, 2)]),
+    waitForChange: async () => ++shown < pages.length,
+    execute: async () => void clicks++,
+  };
+  const answers = [
+    { done: 0, target: none },
+    { done: 0, target: sure("e1") },
+    { done: 0.9, target: none },
+  ];
+  const counting: Decider = { ...oracle, turn: async () => (asked++, answers.shift()!) };
+  assert.equal((await runStep("I add the backpack to the cart", late, counting, () => {})).outcome, "DONE");
+  assert.deepEqual([clicks, asked], [1, 3]);
   // An action with no visible effect: the page diff judges nothing; the checks do (ADR 0002).
   const still: Runtime = { ...rt, observe: async () => parseSnapshot(`- button "Add to cart" [ref=e1]`) };
   assert.equal(
@@ -968,7 +988,7 @@ for (const tooltip of [true, false])
     );
     assert.equal(r.outcome, "DONE");
     assert.equal(clicks, 1);
-    // Another element likelier than none plus the repeat: work is left.
+    // An action with no visible effect    // Another element likelier than none plus the repeat: work is left.
     clicks = 0;
     const other = { choice: "e2", probabilities: { e2: 0.6, e1: 0.2, none: 0.2 } };
     const r2 = await runStep(
@@ -1025,6 +1045,35 @@ for (const variant of ["", "?dropdown=custom"]) {
   });
 }
 
+test("cassette: a Step that waited for its target records only the answer it acted on (issue #154)", async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { Cassette } = await import("../src/cassette.ts");
+  const path = `${mkdtempSync(`${tmpdir()}/cas-`)}/t.cassette.json`;
+  const loading = parseSnapshot(`- heading "Loading" [level=1]`);
+  const loaded = parseSnapshot(`- button "Add to cart" [ref=e1]`);
+  const go = async (cassette: InstanceType<typeof Cassette>, decider: Decider, pages: Observation[]) => {
+    let clicks = 0;
+    const rt: Runtime = {
+      actionStep: (run) => run(),
+      observe: async () => pages[0],
+      execute: async () => void clicks++,
+      waitForChange: async () => pages.length > 1 && !!pages.shift(),
+    };
+    const d = cassette.step("S #1: add to cart", decider);
+    const r = await runStep("I add the backpack to the cart", rt, d, () => {});
+    d.done(r.outcome === "DONE");
+    return [r.outcome, clicks];
+  };
+  const none = { choice: "none", probabilities: { none: 0.9, e1: 0.1 } };
+  const rec = new Cassette(path, "m1", "new");
+  const live = turns({ done: 0, target: none }, { done: 0, target: sure("e1") }, { done: 0.9, target: none });
+  assert.deepEqual(await go(rec, live, [loading, loaded]), ["DONE", 1]);
+  rec.save();
+  // Replay on a page whose control is already there: the recorded first Turn is the click, not "none".
+  const noJev: Decider = { ...oracle, turn: async () => assert.fail("asked Jev") };
+  assert.deepEqual(await go(new Cassette(path, "m1", "none"), noJev, [loaded]), ["DONE", 1]);
+});
 test("cassette replays resolutions without Jev, heals or fails UI_CHANGED when they no longer match", async () => {
   const { mkdtempSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");

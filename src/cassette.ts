@@ -6,6 +6,7 @@ import {
   capabilities,
   confidence,
   DONE_THRESHOLD,
+  notYetHere,
   TOGGLES,
   goneKey,
   goneResolution,
@@ -666,7 +667,6 @@ export class Cassette {
             throw `recorded action "${a.action.choice}" is not offered now`;
           return a;
         });
-        turn = i + 1;
         // A miss: Jev gets the old binding and why it missed, and in a known object picks among its controls only. The
         // page may have changed since the miss (a wait), so the object is looked for again.
         const m = r ? undefined : miss;
@@ -693,6 +693,7 @@ export class Cassette {
             : a.action;
         const hints = readStep({ text: step, kind: "action" }).quoted;
         offered = { elements: obs.elements, hints };
+        turn = notYetHere(a, i) ? i : i + 1; // asked again once the page changes: the same Turn
         (now.turns ??= [])[i] = {
           done: a.done,
           target: store(
