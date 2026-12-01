@@ -147,6 +147,7 @@ Other variables:
 | Variable | Does |
 |---|---|
 | `SLOWMO` | Milliseconds to pause per browser action, for demos. |
+| `DECISIUM_BROWSER` | `firefox` runs in Playwright's Firefox (`npx playwright install firefox`); Chromium otherwise. |
 | Any name you write as `"$NAME"` in a Step | A [secret placeholder](https://andletenkov.github.io/decisium/steps.html): its value is typed but never sent to Jev or logged. |
 
 `DECISIUM_RUN_ID`, `DECISIUM_RUN_DIR`, `DECISIUM_STEP` and `DECISIUM_NO_INTENT` are internal; do not set them.

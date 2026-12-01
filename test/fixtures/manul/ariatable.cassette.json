@@ -1,0 +1,7 @@
+{
+  "model": "jev-1.14.0",
+  "run": "runs/2026-12-01T09-36-35-198Z",
+  "entries": {
+    "A cell by row and column: the CPU of Chrome should be \"7.4%\"": {"confidence":{"target":0.5,"answer":0.8},"intent":{"value":"7.4%","exact":false},"check":{"kind":{"choice":"value","probabilities":{"value":1,"presence":0,"state":0,"fuzzy":0}},"negated":{"choice":"no","probabilities":{"no":1,"yes":0}},"state":{"choice":"checked","probabilities":{"disabled":0,"enabled":0.19,"checked":0.69,"unchecked":0.02,"expanded":0.02,"collapsed":0,"selected":0.07,"unselected":0.01,"pressed":0,"unpressed":0}},"subject":[[{"role":"cell","name":"7.4%","container":""},1]],"scoped":{"choice":"yes","probabilities":{"no":0.3,"yes":0.7}}},"decisions":[{"provenance":{"provider":"typesafe","requestedModel":"jev-1.14.0","resolvedModel":"jev-1.14.0"},"usage":{"inputTokens":923,"outputTokens":296}},{"provenance":{"provider":"typesafe","requestedModel":"jev-1.14.0","resolvedModel":"jev-1.14.0"},"usage":{"inputTokens":1558,"outputTokens":386}}]}
+  }
+}

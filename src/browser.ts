@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   chromium,
+  firefox,
   type Browser as PwBrowser,
   type BrowserContext,
   type BrowserContextOptions,
@@ -383,9 +384,17 @@ export class Browser {
     network?: NetworkReplay,
     replay = false,
   ): Promise<Browser> {
-    const browser = await chromium.launch({ headless: !headed, slowMo: Number(process.env.SLOWMO ?? 0) }); // SLOWMO=ms: pause per browser action for demos;
+    // DECISIUM_BROWSER=firefox: the engine for cross-browser fixtures (issue #129); Chromium otherwise.
+    const ff = process.env.DECISIUM_BROWSER === "firefox";
+    const browser = await (ff ? firefox : chromium).launch({
+      headless: !headed,
+      slowMo: Number(process.env.SLOWMO ?? 0), // SLOWMO=ms: pause per browser action for demos
+      // Firefox's clipboard.readText() waits for the user to pick "Paste" from a menu: never, in a test.
+      ...(ff && { firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true } }),
+    });
     // Task 0062: copy buttons and paste need the clipboard; granted for every origin (file:// and localhost measured).
-    const permissions = [...(context.permissions ?? []), "clipboard-read", "clipboard-write"];
+    // Firefox rejects these permission names; its pref above grants the same.
+    const permissions = [...(context.permissions ?? []), ...(ff ? [] : ["clipboard-read", "clipboard-write"])];
     const page = await (await browser.newContext({ ...context, permissions })).newPage();
     if (trace) await page.context().tracing.start({ screenshots: true, snapshots: true });
     // In every document, new tabs included: the time of the last DOM mutation, and a count of work that can still change

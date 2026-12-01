@@ -1,0 +1,204 @@
+{
+  "model": "jev-1.14.0",
+  "run": "runs/2026-12-01T09-53-41-667Z",
+  "entries": {
+    "An overlay sits on the field: I try to enter \"Manul\" as the name": {
+      "confidence": {
+        "target": 0.5,
+        "answer": 0.8
+      },
+      "intent": {
+        "value": "Manul",
+        "key": "Enter",
+        "clear": false
+      },
+      "turns": [
+        {
+          "done": 0.01,
+          "target": [
+            [
+              {
+                "role": "textbox",
+                "name": "Name",
+                "container": ""
+              },
+              0.69
+            ],
+            [
+              "page",
+              0.26
+            ]
+          ],
+          "action": [
+            [
+              "type",
+              0.84
+            ]
+          ],
+          "value": [
+            [
+              "Manul",
+              1
+            ]
+          ]
+        },
+        {
+          "done": 0.97,
+          "target": [
+            [
+              {
+                "role": "textbox",
+                "name": "Name",
+                "container": ""
+              },
+              0.43
+            ],
+            [
+              "none",
+              0.29
+            ],
+            [
+              "page",
+              0.28
+            ]
+          ],
+          "action": [
+            [
+              "type",
+              0.97
+            ]
+          ]
+        }
+      ],
+      "decisions": [
+        {
+          "provenance": {
+            "provider": "typesafe",
+            "requestedModel": "jev-1.14.0",
+            "resolvedModel": "jev-1.14.0"
+          },
+          "usage": {
+            "inputTokens": 1913,
+            "outputTokens": 756
+          }
+        },
+        {
+          "provenance": {
+            "provider": "typesafe",
+            "requestedModel": "jev-1.14.0",
+            "resolvedModel": "jev-1.14.0"
+          },
+          "usage": {
+            "inputTokens": 799,
+            "outputTokens": 151
+          }
+        },
+        {
+          "provenance": {
+            "provider": "typesafe",
+            "requestedModel": "jev-1.14.0",
+            "resolvedModel": "jev-1.14.0"
+          },
+          "usage": {
+            "inputTokens": 429,
+            "outputTokens": 33
+          }
+        },
+        {
+          "provenance": {
+            "provider": "typesafe",
+            "requestedModel": "jev-1.14.0",
+            "resolvedModel": "jev-1.14.0"
+          },
+          "usage": {
+            "inputTokens": 866,
+            "outputTokens": 158
+          }
+        }
+      ]
+    },
+    "An overlay sits on the field: the name should not be \"Manul\"": {
+      "confidence": {
+        "target": 0.5,
+        "answer": 0.8
+      },
+      "intent": {
+        "exact": false
+      },
+      "check": {
+        "kind": {
+          "choice": "value",
+          "probabilities": {
+            "value": 0.9,
+            "presence": 0.07,
+            "state": 0,
+            "fuzzy": 0.03
+          }
+        },
+        "negated": {
+          "choice": "yes",
+          "probabilities": {
+            "no": 0,
+            "yes": 1
+          }
+        },
+        "state": {
+          "choice": "unchecked",
+          "probabilities": {
+            "disabled": 0.03,
+            "enabled": 0.22,
+            "checked": 0.05,
+            "unchecked": 0.53,
+            "expanded": 0,
+            "collapsed": 0.01,
+            "selected": 0.01,
+            "unselected": 0.13,
+            "pressed": 0,
+            "unpressed": 0.02
+          }
+        },
+        "subject": [
+          [
+            {
+              "role": "textbox",
+              "name": "Name",
+              "container": ""
+            },
+            1
+          ]
+        ],
+        "scoped": {
+          "choice": "no",
+          "probabilities": {
+            "no": 0.81,
+            "yes": 0.19
+          }
+        }
+      },
+      "decisions": [
+        {
+          "provenance": {
+            "provider": "typesafe",
+            "requestedModel": "jev-1.14.0",
+            "resolvedModel": "jev-1.14.0"
+          },
+          "usage": {
+            "inputTokens": 766,
+            "outputTokens": 233
+          }
+        },
+        {
+          "provenance": {
+            "provider": "typesafe",
+            "requestedModel": "jev-1.14.0",
+            "resolvedModel": "jev-1.14.0"
+          },
+          "usage": {
+            "inputTokens": 1218,
+            "outputTokens": 280
+          }
+        }
+      ]
+    }
+  }
+}

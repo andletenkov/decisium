@@ -1,0 +1,89 @@
+{
+  "model": "jev-1.14.0",
+  "run": "runs/2026-12-01T09-53-30-383Z",
+  "entries": {
+    "The field before it is enabled: the Edit Field should be disabled": {
+      "confidence": {
+        "target": 0.5,
+        "answer": 0.8
+      },
+      "intent": {
+        "exact": false
+      },
+      "check": {
+        "kind": {
+          "choice": "state",
+          "probabilities": {
+            "value": 0,
+            "presence": 0,
+            "state": 1,
+            "fuzzy": 0
+          }
+        },
+        "negated": {
+          "choice": "no",
+          "probabilities": {
+            "no": 0.98,
+            "yes": 0.02
+          }
+        },
+        "state": {
+          "choice": "disabled",
+          "probabilities": {
+            "disabled": 1,
+            "enabled": 0,
+            "checked": 0,
+            "unchecked": 0,
+            "expanded": 0,
+            "collapsed": 0,
+            "selected": 0,
+            "unselected": 0,
+            "pressed": 0,
+            "unpressed": 0
+          }
+        },
+        "subject": [
+          [
+            {
+              "role": "textbox",
+              "name": "Edit Field",
+              "container": ""
+            },
+            1
+          ]
+        ],
+        "scoped": {
+          "choice": "yes",
+          "probabilities": {
+            "no": 0.04,
+            "yes": 0.96
+          }
+        }
+      },
+      "decisions": [
+        {
+          "provenance": {
+            "provider": "typesafe",
+            "requestedModel": "jev-1.14.0",
+            "resolvedModel": "jev-1.14.0"
+          },
+          "usage": {
+            "inputTokens": 766,
+            "outputTokens": 231
+          }
+        },
+        {
+          "provenance": {
+            "provider": "typesafe",
+            "requestedModel": "jev-1.14.0",
+            "resolvedModel": "jev-1.14.0"
+          },
+          "usage": {
+            "inputTokens": 1216,
+            "outputTokens": 280
+          }
+        }
+      ]
+    }
+  }
+}

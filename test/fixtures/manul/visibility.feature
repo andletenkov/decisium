@@ -1,0 +1,11 @@
+@bug:151 @url:http://127.0.0.1:4791/visibility.html
+Feature: Transparent text is not present
+
+  Scenario: What cannot be seen, and what can
+    Then I should not see "Opacity zero button"
+    And I should not see "Inside a faded block"
+    And I should not see "Visibility hidden button"
+    And I should not see "Display none button"
+    And I should see "Half transparent"
+    And I should see "Shown twice"
+    And I should see "Fades in later"
