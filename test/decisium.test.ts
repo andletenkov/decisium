@@ -1577,6 +1577,31 @@ test("Enter: offered only while a text field has focus; submits what was typed",
   }
 });
 
+test("a key the Step states is pressed before it ends DONE (issue #155)", async () => {
+  const b = await Browser.open(
+    `data:text/html,<form onsubmit="event.preventDefault();o.textContent='Checked '+q.value">` +
+      `<input id=q aria-label="Card"></form><p id=o></p>`,
+  );
+  try {
+    // Scripted Jev: types, then calls the Step done without pressing Enter.
+    const decider: Decider = {
+      ...oracle,
+      async turn(_s, obs) {
+        const box = obs.elements.find((e) => e.name === "Card")!;
+        return box.value ? { done: 1, target: sure("none") } : { done: 0, target: sure(box.ref) };
+      },
+      async value() {
+        return sure("4242");
+      },
+    };
+    const r = await runStep(`I enter "4242" as the card and press Enter`, b, decider, () => {});
+    assert.equal(r.outcome, "DONE");
+    assert.match((await b.observe()).pageText, /Checked 4242/);
+  } finally {
+    await b.close();
+  }
+});
+
 test("current link: aria-current marks the link [current]; a 'selected' check on a link reads it", async () => {
   // "Open" and "Closed" share href="#" (as on GitHub's issue list); only "Open" is current.
   const b = await Browser.open(

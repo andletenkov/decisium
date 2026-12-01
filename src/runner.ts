@@ -429,10 +429,20 @@ async function act(
   }
   const recent: string[] = []; // this Step's actions, sent to Jev so it knows what it already did
   const performed = new Map<string, string>(); // element ref -> the action this Step performed on it
+  const pressed = new Set<string>(); // keys this Step pressed
   let obs = await rt.observe();
   // A Step blocked on a page whose requests failed reports the failure, not Jev's doubt about a page without the
   // controls it needs (a record that failed to load is not an ambiguous Step).
   const end = async (outcome: StepOutcome, reason?: string, weak?: string[]): Promise<StepResult> => {
+    // A key the Step states is part of the Step (issue #155): whatever ended it, code presses what was not pressed.
+    for (const key of outcome === "DONE" ? read.keys.filter((k) => !pressed.has(k)) : []) {
+      log(`  Execute: PRESS ${key} (the Step says so)`);
+      try {
+        await rt.execute({ verb: "PRESS", value: key });
+      } catch (err) {
+        return done("ACTION_FAILED", `PRESS ${key} failed: ${(err as Error).message.split("\n")[0]}`);
+      }
+    }
     const f = BLOCKING.has(outcome) ? await blockingFailure(said, obs, rt, decider, log) : undefined;
     const why = f?.requests.slice(0, 3).map(describeFailure).join(", ");
     return f ? done(f.outcome, `${why}${reason ? ` (${outcome}: ${reason})` : ""}`) : done(outcome, reason, weak);
@@ -562,6 +572,8 @@ async function act(
     } catch (err) {
       return end("ACTION_FAILED", `${described} failed: ${(err as Error).message.split("\n")[0]}`);
     }
+    if (action.verb === "ENTER") pressed.add("Enter");
+    else if (action.verb === "PRESS") pressed.add(action.value!);
     if (el) {
       decider.acted?.(el.ref);
       performed.set(el.ref, how);
