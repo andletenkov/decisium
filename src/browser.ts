@@ -818,11 +818,11 @@ export class Browser {
    * the refs of the page snapshot stop resolving, so the page is snapshotted again after the reads: it reuses the refs.
    */
   private async named(): Promise<AriaNode[]> {
-    await this.hideUnseen();
+    const marked = await this.hideUnseen();
     try {
       return await this.namedNow();
     } finally {
-      await this.showUnseen();
+      if (marked.length) await this.showUnseen(marked);
     }
   }
 
@@ -835,7 +835,7 @@ export class Browser {
    * shortcut: open shadow roots are not searched, walk them if a page needs it.
    */
   private async hideUnseen() {
-    await this.inFrames(() => {
+    return this.inFrames(() => {
       const w = window as unknown as UnseenWindow;
       const clear = (c: string) => /^transparent$|rgba\(.*,\s*0\)$|\/\s*0\)$/.test(c);
       const paints = (e: Element, s: CSSStyleDeclaration) => {
@@ -858,20 +858,26 @@ export class Browser {
           ["::before", "::after", "::marker"].some((p) => !/^(none|normal)$/.test(getComputedStyle(e, p).content));
         return text || box;
       };
-      const all = [...document.querySelectorAll("body *")];
       const kept = new Set<Element>();
       for (let e = document.activeElement; e; e = e.parentElement) kept.add(e);
       const unseen = new Set<Element>();
-      const blank = new Set<Element>();
       const roots: Element[] = [];
-      for (const e of all.toReversed()) {
-        // Reversed document order: children before their parent.
+      // Whether e paints nothing; children before their parent. Not into what the snapshot drops anyway (display:none,
+      // content-visibility:hidden): that costs a style read per element, and is all of the time this takes.
+      const blank = (e: Element): boolean => {
         const s = getComputedStyle(e);
-        if (s.opacity === "0" && !w.__drawn?.(e)) roots.push(e);
-        if ([...e.children].every((c) => blank.has(c)) && !paints(e, s)) blank.add(e);
-      }
-      for (const r of roots) for (const e of [r, ...r.querySelectorAll("*")]) unseen.add(e);
-      for (const e of blank) unseen.add(e);
+        if (s.display === "none" || s.contentVisibility === "hidden") return true;
+        if (s.opacity === "0" && !w.__drawn?.(e)) {
+          roots.push(e);
+          for (const d of [e, ...e.querySelectorAll("*")]) unseen.add(d);
+          return true;
+        }
+        const children = [...e.children].map(blank); // every child: each may hold an unseen part of its own
+        if (children.every(Boolean) && !paints(e, s)) return (unseen.add(e), true);
+        return false;
+      };
+      if (document.body) blank(document.body);
+      unseen.delete(document.body!);
       w.__unseen = [...unseen]
         .filter((e): e is HTMLElement => "style" in e && !kept.has(e))
         .map((e) => [
@@ -880,6 +886,7 @@ export class Browser {
           e.style.getPropertyValue("visibility"),
           e.style.getPropertyPriority("visibility"),
         ]);
+      if (!w.__unseen.length) return false;
       for (const [e] of w.__unseen) e.style.setProperty("visibility", "hidden", "important");
       // A visibility transition (transition: all) would keep it shown until its end: ours end now.
       for (const [e] of w.__unseen)
@@ -888,11 +895,12 @@ export class Browser {
       w.__marked?.(
         roots.some((r) => r.getAnimations().some((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))),
       );
+      return true;
     });
   }
 
   /** Takes hideUnseen()'s marks off; a change the page made meanwhile still counts as one. */
-  private async showUnseen() {
+  private async showUnseen(frames: Frame[]) {
     await this.inFrames(() => {
       const w = window as unknown as UnseenWindow;
       let changed = false;
@@ -905,13 +913,16 @@ export class Browser {
       }
       w.__marked?.(changed);
       w.__unseen = undefined;
-    });
+      return false;
+    }, frames);
   }
 
   /** Runs a hideUnseen/showUnseen step in every frame. */
-  private async inFrames(step: () => void) {
+  /** Runs a hideUnseen/showUnseen step in the given frames; returns those where it hid something. */
+  private async inFrames(step: () => boolean, frames = this.page.frames()) {
     // A frame mid-navigation or gone: its next read is fresh.
-    await Promise.all(this.page.frames().map((f) => f.evaluate(step).catch(() => {})));
+    const hid = await Promise.all(frames.map((f) => f.evaluate(step).catch(() => false)));
+    return frames.filter((_, i) => hid[i]);
   }
 
   private async namedNow(): Promise<AriaNode[]> {
