@@ -1020,29 +1020,43 @@ export class Browser {
       if (verb === "CLOSE_TAB") await from.close();
     } else {
       const target = this.at(ref!);
-      if (verb === "CLICK") await target.click(opts);
+      // The app may replace the control while re-rendering (a sorted list redrawn on change, a link swapped on hover):
+      // the control is then the one with the same role and name.
+      const el = this.last?.elements.find((e) => e.ref === ref);
+      const now = async () =>
+        (await target.count()) || !el
+          ? target
+          : this.page.getByRole(el.role as Parameters<Page["getByRole"]>[0], { name: el.name, exact: true }).first();
+      // A user's pointer reaches the control before pressing it; what is there then gets the press (issue #152).
+      // A plain mouse move: Playwright's hover fails when the move itself replaces the control.
+      const reach = async () => {
+        // Not Playwright's scrollIntoViewIfNeeded: it times out in a cross-origin frame, and a trial hover moves the mouse.
+        await target.evaluate((e) => e.scrollIntoView({ block: "nearest", inline: "nearest" }), undefined, opts);
+        const box = await target.boundingBox(opts);
+        if (box) await this.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      };
+      const click = async (o: Parameters<Locator["click"]>[0] = opts) => {
+        await reach();
+        await (await now()).click(o);
+      };
+      if (verb === "CLICK") await click();
       else if (verb === "HOVER") await target.hover({ timeout: HOVER_TIMEOUT_MS });
-      else if (verb === "DBLCLICK") await target.dblclick(opts);
-      else if (verb === "RIGHTCLICK") await target.click({ ...opts, button: "right" });
+      else if (verb === "DBLCLICK") {
+        await reach();
+        await (await now()).dblclick(opts);
+      } else if (verb === "RIGHTCLICK") await click({ ...opts, button: "right" });
       else if (verb === "DRAG") await target.dragTo(this.at(to!), opts);
       else if (verb === "PASTE") {
-        await target.click(opts);
+        await click();
         await this.page.keyboard.press("ControlOrMeta+V");
       } else if (verb === "UPLOAD") {
         const path = resolve(this.files, value);
         if (!existsSync(path) || !statSync(path).isFile())
           throw new Error(`no file "${value}" next to the feature file`);
         // File inputs are often hidden behind a button: the click opens the chooser, which gets the file.
-        const [chooser] = await Promise.all([this.page.waitForEvent("filechooser", opts), target.click(opts)]);
+        const [chooser] = await Promise.all([this.page.waitForEvent("filechooser", opts), click()]);
         await chooser.setFiles(path, opts);
       } else {
-        // The app may replace the control while re-rendering (a sorted list redrawn on change): the effect is then
-        // read from the control with the same role and name.
-        const el = this.last?.elements.find((e) => e.ref === ref);
-        const now = async () =>
-          (await target.count()) || !el
-            ? target
-            : this.page.getByRole(el.role as Parameters<Page["getByRole"]>[0], { name: el.name, exact: true }).first();
         if (verb === "TYPE") {
           const typed = this.typed(value);
           await target.fill(typed, opts);

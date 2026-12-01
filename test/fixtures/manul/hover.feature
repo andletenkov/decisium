@@ -1,4 +1,4 @@
-@bug:152 @url:http://127.0.0.1:4791/hover.html
+@url:http://127.0.0.1:4791/hover.html
 Feature: A click moves the pointer first
 
   Scenario: A link that replaces itself on hover
