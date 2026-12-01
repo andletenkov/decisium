@@ -266,9 +266,13 @@ function evaluate(
     const subject = gate(a.subject) ? obs.readable.find((e) => e.ref === a.subject.choice) : undefined;
     if (subject?.offPage && plausible(a.kind).includes("value"))
       return { outcome: "UNVERIFIABLE", reason: `${subject.line} is not on the page`, inapplicable: true };
-    // The area's quoted name is not text to look for in it (`"Milk" should not appear in the "Cart" list`).
+    // The quoted name of the area, or on the page of the subject, is not text to look for (`"Milk" should not appear in
+    // the "Cart" list`, `the "Message" textbox should not contain "Bye"`).
     return inAreas(a, obs, log, "area", (scope) =>
-      meets(contains(expectedOf(values, scope?.name), scope, obs, expected), expected),
+      meets(
+        contains(expectedOf(values, scope ? scope.name : subject && labelOf(subject)), scope, obs, expected),
+        expected,
+      ),
     );
   }
 
@@ -286,8 +290,7 @@ function evaluate(
     const header = columns.get(ref);
     const el = header ?? subjectOf(ref, obs, "no element on the page shows what the check describes");
     if (!("ref" in el)) return meets(el, expected);
-    // A name is a label only beside a value: a cell "Draft" is named by what it shows.
-    const [value, ...more] = expectedOf(values, header ? cellText(header) : el.value && el.name);
+    const [value, ...more] = expectedOf(values, header ? cellText(header) : labelOf(el));
     if (more.length) return ONE_VALUE;
     return meets(header ? columnOf(header, obs, value, expected) : valueOf(el, obs, value, expected, log), expected);
   });
@@ -297,6 +300,9 @@ const ONE_VALUE: Reading = {
   outcome: "UNVERIFIABLE",
   reason: 'a value check needs exactly one quoted expected value (e.g. the status should be "Draft")',
 };
+
+/** An element's name, unless the name is what it shows (a cell "Draft"): an empty textbox is still labelled. */
+const labelOf = (el: Element) => (assertableText(el) === el.name && !el.value ? undefined : el.name);
 
 /**
  * A check's expected values for the element it reads (issue #169): a quoted span that is that element's label names it

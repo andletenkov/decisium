@@ -443,6 +443,12 @@ test("Check: a quoted span naming the subject is not an expected value (issue #1
   assert.equal(run(`- textbox "Draft" [ref=e1]: Draft`, {}, ["Draft", "Draft"]).outcome, "PASSED");
   // A name that is what the element shows is not a label: a cell "Draft" cannot tell "Status" from its value.
   assert.equal(msg(["Status", "Draft"], pick({ c1: 1 })), "UNVERIFIABLE");
+  // An empty field is still labelled: it fails, as with the label unquoted.
+  assert.equal(run(`- textbox "Message" [ref=e1]`, {}, ["Message", text]).outcome, "ASSERTION_FAILED");
+  // Read as text on the page too, "should not" ignores the subject's label there.
+  const split = { kind: pick({ value: 0.6, presence: 0.4 }), ...not };
+  assert.equal(run(snap, split, ["Message", "Bye"]).outcome, "PASSED");
+  assert.equal(run(snap, split, ["Message", text]).outcome, "ASSERTION_FAILED");
   // A subject not on the page yet waits, as with the label unquoted.
   assert.equal(msg(["Message", text], pick({ none: 1 })), "PENDING");
   // An area's quoted name is not text to look for in it.
