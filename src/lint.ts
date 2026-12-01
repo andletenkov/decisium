@@ -85,9 +85,10 @@ export function warnings(
         : `quotes nothing for code to compare: UNVERIFIABLE; quote the expected text or value (${SEE}#checks)`,
     );
   }
+  // At most one quoted span names the element checked (its label, issue #169): without the page, lint cannot tell which.
   if (values.length > 1 && /\bshould (be|say|show|read|equal)\b(?! (shown|visible|displayed|listed))/i.test(t)) {
     out.push(
-      `a value check compares exactly one quoted value; with ${values.length} it is UNVERIFIABLE (split it into one check per value) (${SEE}#checks)`,
+      `a value check compares exactly one quoted value; with ${values.length} it is UNVERIFIABLE${values.length === 2 ? " unless one is the label of the element it checks" : ""} (split it into one check per value) (${SEE}#checks)`,
     );
   }
   if (/\btitle\b/i.test(t) && !/\b(page|tab|browser|window) title\b/i.test(t)) {

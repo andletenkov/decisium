@@ -419,6 +419,40 @@ const run = (snap: string, a: Partial<Assessment>, values: string[] | object = [
   verdict(assessment(a), parseSnapshot(snap), Array.isArray(values) ? { values } : (values as { values: string[] }));
 const reading = (r: ReturnType<typeof verdict>) => ({ outcome: r.outcome, reason: r.reason });
 
+test("Check: a quoted span naming the subject is not an expected value (issue #169)", () => {
+  const snap = [
+    `- textbox "Message" [ref=e1]: Describe this workflow in one sentence.`,
+    `- textbox "Note" [ref=e2]: Message`,
+    `- button "Go" [ref=e3]`,
+    `- table [ref=t1]:`,
+    `  - row [ref=r0]:`,
+    `    - columnheader "Status" [ref=c0]`,
+    `  - row [ref=r1]:`,
+    `    - cell "Draft" [ref=c1]`,
+  ].join("\n");
+  const msg = (values: string[], subject = pick({ e1: 1 })) => run(snap, { subject }, values).outcome;
+  const text = "Describe this workflow in one sentence.";
+  assert.equal(msg(["Message", text]), "PASSED");
+  assert.equal(msg(["Message", "Something else"]), "ASSERTION_FAILED");
+  // Two candidate values beside the label: still not one expected value.
+  assert.equal(msg(["Message", text, "Something else"]), "UNVERIFIABLE");
+  assert.equal(msg([text, "Something else"]), "UNVERIFIABLE");
+  // Only the subject's own name counts: "Message" is the Note textbox's value, not its name.
+  assert.equal(msg(["Message", text], pick({ e2: 1 })), "UNVERIFIABLE");
+  // A value that is also the label: one span names the subject, the other is the value.
+  assert.equal(run(`- textbox "Draft" [ref=e1]: Draft`, {}, ["Draft", "Draft"]).outcome, "PASSED");
+  // A name that is what the element shows is not a label: a cell "Draft" cannot tell "Status" from its value.
+  assert.equal(msg(["Status", "Draft"], pick({ c1: 1 })), "UNVERIFIABLE");
+  // A subject not on the page yet waits, as with the label unquoted.
+  assert.equal(msg(["Message", text], pick({ none: 1 })), "PENDING");
+  // An area's quoted name is not text to look for in it.
+  const cart = `- list "Cart" [ref=l1]:\n  - listitem [ref=i1]: Bread`;
+  const inCart = (values: string[]) => run(cart, { ...absence, area: pick({ l1: 1 }) }, values).outcome;
+  assert.equal(inCart(["Milk", "Cart"]), "PASSED");
+  assert.equal(inCart(["Bread", "Cart"]), "ASSERTION_FAILED");
+  // A column named by its header, with a cell under it plausible too (issue #137).
+  assert.equal(msg(["Status", "Draft"], pick({ c0: 0.5, c1: 0.5 })), "PASSED");
+});
 test("Check: a check whose words name no area reads the whole page, however Jev's area answer is spread (issue #92)", () => {
   const snap = `- main [ref=m1]:\n  - group [ref=g1]:\n    - generic [ref=e1]: Item\n- generic [ref=e2]: Saved`;
   const unscoped = pick({ no: 0.95, yes: 0.05 });

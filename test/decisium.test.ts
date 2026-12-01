@@ -1407,6 +1407,8 @@ test("lint: cookbook warnings flag the failing wordings and leave the working on
   assert.match(w(`I search for "Ada Lovelace"`, "action"), /does not open a result/);
   assert.match(w(`the article title should be "Ada Lovelace"`), /browser tab's title/);
   assert.match(w(`the article title should be "Ada" or "Ada Lovelace"`), /exactly one quoted value/);
+  assert.match(w(`the "Status" field should be "Draft"`), /UNVERIFIABLE unless one is the label/);
+  assert.doesNotMatch(w(`the "Status" field should be "Draft" or "Sent"`), /unless/);
   assert.match(w(`the results should be shown`), /quotes nothing for code to compare/);
   assert.match(w(`the article should be well written`), /subjective/);
   assert.match(
