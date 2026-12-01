@@ -1285,11 +1285,12 @@ export class Browser {
           const holds = await (await now()).evaluate(
             (el, typed) => {
               // A contenteditable holds markup, not a string: it keeps typed spaces as NBSPs and counts line breaks
-              // by its blocks (#167).
+              // by its blocks (#167). Not rendered (an editor hidden on blur), innerText is textContent: no line breaks.
+              const shown = el.checkVisibility();
               const lines = (s: string) =>
                 s
                   .replaceAll("\u00a0", " ")
-                  .replace(/\n+/g, "\n")
+                  .replace(/\n+/g, shown ? "\n" : "")
                   .replace(/^\n|\n$/g, "");
               // biome-ignore lint/performance/useDomNodeTextContent: textContent drops the line breaks between blocks.
               if ((el as HTMLElement).isContentEditable) return lines((el as HTMLElement).innerText) === lines(typed);
