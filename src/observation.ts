@@ -102,6 +102,10 @@ export const ACTIONABLE = new Set([
 ]);
 const CELLS = new Set(["cell", "gridcell", "columnheader", "rowheader"]);
 const TYPEABLE = new Set(["textbox", "searchbox", "spinbutton", "slider"]); // slider: fill sets a range input (task 0045)
+/** Controls whose text is a value (what assertableText compares), not a label. */
+const VALUED = (role: string) => TYPEABLE.has(role) || role === "combobox";
+/** The `aria-haspopup` roles: a popup inside a control lists choices, it is not the control's value. */
+const POPUPS = new Set(["listbox", "menu", "tree", "grid", "dialog"]);
 
 const LINE = /^(\s*)- (\w+)(?: "((?:[^"\\]|\\.)*)")?((?: \[[^\]]+\])*)(?::\s*(.*))?$/;
 
@@ -125,7 +129,8 @@ export function parseSnapshot(
   const kept: (string | undefined)[] = [];
   const areas = new Set<Element>();
   const busy: Element[] = [];
-  const open: { el: Element; indent: number }[] = []; // ancestors of the current line, by indentation
+  const open: { el: Element; indent: number; apart: boolean }[] = []; // ancestors of the current line, by indentation
+  const valueText = new Map<Element, string[]>(); // value-bearing control -> the text its children show as its value
   const bare = new Map<Element, string[]>(); // container -> text it holds that has no element of its own
   const named = new Map<Element, string[]>(); // container -> names of the ref'd elements inside it
   const wrappers = new Map<Element, number>(); // nameless container -> its line in `kept`, dropped unless it holds text
@@ -170,10 +175,15 @@ export function parseSnapshot(
     while (open.length && open.at(-1)!.indent >= indent.length) open.pop();
     const words = [name, value].filter(Boolean).join(" ");
     pageText += words + "\n";
-    for (const o of open) {
+    // Not part of a control's value: a decorative aria-hidden copy, a control or popup inside it (issue #168).
+    const apart = /\[ariaHidden\]/.test(attrs) || (ACTIONABLE.has(role) && role !== "link") || POPUPS.has(role);
+    const lastApart = open.findLastIndex((o) => o.apart);
+    for (const [i, o] of open.entries()) {
       o.el.text += " " + words;
       areas.add(o.el);
       if (ref && name) named.set(o.el, [...(named.get(o.el) ?? []), name]);
+      if (words && VALUED(o.el.role) && !apart && lastApart <= i)
+        valueText.set(o.el, [...(valueText.get(o.el) ?? []), words]);
     }
     const at = keep(secret && rest ? `${indent}- ${role}${name ? ` "${name}"` : ""}${attrs}: ${MASK}` : cap(raw));
 
@@ -203,7 +213,7 @@ export function parseSnapshot(
       text: words,
       parent: host,
     };
-    open.push({ el, indent: indent.length });
+    open.push({ el, indent: indent.length, apart });
     if (/\[busy\]/.test(attrs)) busy.push(el);
     if (host?.role === "row" && CELLS.has(role)) (host.cells ??= []).push(el);
     const scrollable = /\[scrollable\]/.test(attrs);
@@ -216,6 +226,7 @@ export function parseSnapshot(
     lastCombobox = role === "combobox" ? { el, indent: indent.length } : undefined;
   }
   for (const [el, texts] of bare) {
+    if (VALUED(el.role)) continue; // its value is what it shows, below, not its label too
     // Text that only names a control inside the container (a field's label) adds nothing a check can read.
     if (texts.every((t) => named.get(el)?.includes(t))) continue;
     el.value = el.text.trim(); // a check compares the container's full text, own and descendants'
@@ -223,6 +234,8 @@ export function parseSnapshot(
     wrappers.delete(el); // Jev must see its line to pick it
   }
   for (const at of wrappers.values()) kept[at] = undefined;
+  // A custom combobox or an editable region shows its value in child elements (issue #168): its own text is empty.
+  for (const [el, texts] of valueText) if (!el.value && !el.options.length) el.value = texts.join(" ");
   // Indent by kept ancestors only: a dropped wrapper's indentation made a line look nested in the list above it
   // (GitHub "Raw" lined up with the "File view" buttons, and Jev scoped a check to that list).
   const stack: { indent: number; kept: boolean }[] = [];
@@ -280,7 +293,7 @@ export const within = (el: Element, holder: Element) => {
 };
 
 export function assertableText(el: Element): string | undefined {
-  if (TYPEABLE.has(el.role) || el.role === "combobox") return el.value;
+  if (VALUED(el.role)) return el.value;
   if (ACTIONABLE.has(el.role) && el.role !== "link") return el.value || el.description || undefined; // a link's text is what it shows
   return el.value || el.name;
 }

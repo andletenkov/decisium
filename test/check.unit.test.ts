@@ -942,3 +942,18 @@ ${langs.map((l, i) => `  - row [ref=r${i + 1}]:\n    - gridcell [ref=n${i}]: P${
   assert.equal(read({ subject: pick({ l1: 1 }) }, "English", "French").outcome, "ASSERTION_FAILED");
   assert.equal(read({ subject: pick({ l0: 1 }) }, "English", "French").outcome, "PASSED");
 });
+
+test("Check: a button combobox showing its selection in child elements reads that, not its aria-hidden copy (#168)", () => {
+  const combobox = (shown: string, hidden = shown) =>
+    parseSnapshot(
+      [
+        `- combobox "Owning team" [ref=e1]:`,
+        `  - generic [ariaHidden] [ref=e2]: ${hidden}`,
+        `  - generic [ref=e3]: ${shown}`,
+      ].join("\n"),
+    );
+  const expected = { values: ["QA"] };
+  assert.equal(verdict(assessment(), combobox("QA"), expected).outcome, "PASSED");
+  assert.equal(verdict(assessment(), combobox("Dev"), expected).outcome, "ASSERTION_FAILED");
+  assert.equal(verdict(assessment(), combobox("Select a team", "QA"), expected).outcome, "ASSERTION_FAILED");
+});
