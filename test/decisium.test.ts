@@ -2999,6 +2999,29 @@ test("Browser: TYPE blur preserves application-directed focus and validates chan
   }
 });
 
+test("Browser: TYPE into a contenteditable field checks the text it renders (#167)", async () => {
+  const b = await Browser.open(
+    'data:text/html,<div contenteditable="true" role="textbox" aria-label="Subject">old</div><div contenteditable="true" role="textbox" aria-label="Joined" onblur="this.textContent=this.innerText.replace(/\\n+/g,\' \')"></div><div contenteditable="true" role="textbox" aria-label="Inline" onblur="this.hidden=true"></div>',
+  );
+  try {
+    const field = b.page.getByRole("textbox", { name: "Subject" });
+    for (const value of ["Dry run without agent", "  padded  ", "First\n\nSecond\n", ""]) {
+      const el = (await b.observe()).elements.find((e) => e.name === "Subject")!;
+      await b.execute({ verb: "TYPE", ref: el.ref, value });
+      // biome-ignore lint/performance/useDomNodeTextContent: textContent drops the line breaks between blocks.
+      const shown = await field.evaluate((e) => (e as HTMLElement).innerText.replaceAll("\u00a0", " "));
+      assert.deepEqual(shown.split(/\n+/).filter(Boolean), value.split(/\n+/).filter(Boolean));
+    }
+    const joined = (await b.observe()).elements.find((e) => e.name === "Joined")!;
+    // Click-to-edit: the editor hides on blur, and a hidden element's innerText has no line breaks.
+    const inline = (await b.observe()).elements.find((e) => e.name === "Inline")!;
+    await b.execute({ verb: "TYPE", ref: inline.ref, value: "First\nSecond" });
+    await assert.rejects(b.execute({ verb: "TYPE", ref: joined.ref, value: "a\nb" }), /does not hold the typed value/);
+  } finally {
+    await b.close();
+  }
+});
+
 test("Browser: TYPE blur dialogs unblock without restoring focus", async () => {
   const b = await Browser.open('data:text/html,<input aria-label="Note" onblur="alert(\'Check note\')">');
   try {
