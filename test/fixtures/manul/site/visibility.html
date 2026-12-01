@@ -11,6 +11,13 @@
 <span>Shown twice</span>
 <!-- A native checkbox laid transparent over the box that draws it. -->
 <span style="position:relative;display:inline-block"><input type="checkbox" aria-label="Styled box" style="opacity:0;position:absolute;inset:0;margin:0"><span>[ ]</span></span>
+<!-- Text that paints nothing, and text that still does. -->
+<span style="color:transparent">Transparent words</span>
+<p style="font-size:0">Zero size words</p>
+<div style="font-size:0"><span style="font-size:16px">Sized again</span></div>
+<span style="color:transparent;background:linear-gradient(red,blue);-webkit-background-clip:text;background-clip:text">Gradient words</span>
+<!-- A labelled checkbox drawn the same way: one checkbox, not two. -->
+<label><span style="position:relative;display:inline-block"><input type="checkbox" style="opacity:0;position:absolute;inset:0;margin:0"><span>[ ]</span></span> Labelled box</label>
 <!-- Fades in a second after load. -->
 <p id="fade" style="opacity:0;transition:opacity .2s">Fades in later</p>
 <script>setTimeout(function () { document.getElementById('fade').style.opacity = 1; }, 1000);</script>
