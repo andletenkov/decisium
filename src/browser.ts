@@ -1282,8 +1282,23 @@ export class Browser {
             }
           }
           // Message omits the values: the field may be a password.
-          if ((await (await now()).inputValue(opts)) !== typed)
-            throw new Error("field does not hold the typed value after TYPE");
+          const holds = await (await now()).evaluate(
+            (el, typed) => {
+              // A contenteditable holds markup, not a string: it keeps typed spaces as NBSPs and counts line breaks
+              // by its blocks (#167).
+              const lines = (s: string) =>
+                s
+                  .replaceAll("\u00a0", " ")
+                  .replace(/\n+/g, "\n")
+                  .replace(/^\n|\n$/g, "");
+              // biome-ignore lint/performance/useDomNodeTextContent: textContent drops the line breaks between blocks.
+              if ((el as HTMLElement).isContentEditable) return lines((el as HTMLElement).innerText) === lines(typed);
+              return (el as HTMLInputElement).value === typed;
+            },
+            typed,
+            opts,
+          );
+          if (!holds) throw new Error("field does not hold the typed value after TYPE");
         } else {
           const label = this.typed(value);
           await target.selectOption({ label }, opts);
