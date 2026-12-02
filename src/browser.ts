@@ -1197,6 +1197,8 @@ export class Browser {
       .evaluate(
         (e) => {
           const r = e.getBoundingClientRect();
+          // Replaced since it was found (a ticking widget): its box is empty, so the point says nothing about it.
+          if (!e.isConnected) return undefined;
           const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
           return !!at && e.contains(at) && !e.matches(":disabled");
         },

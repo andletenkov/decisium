@@ -929,6 +929,28 @@ test("Browser: a field gone from a container still on the page is not replaced b
   }
 });
 
+test("Browser: a control redrawn while its point is read is read again, not taken as covered", async () => {
+  // A ticking widget replaces the control between Playwright finding it and the read: the detached element has an
+  // empty box, and the point under it is not the control. That is "read again" (undefined), never "covered" (false),
+  // which sent the press through Playwright's checks, which a control redrawn faster than they retry never passes.
+  const b = await Browser.open(`data:text/html,<p><a id=x href=t>Ticker</a></p>`);
+  try {
+    await b.page.evaluate(() => {
+      const a = document.getElementById("x")!;
+      a.getBoundingClientRect = function () {
+        const copy = this.cloneNode(true) as Element;
+        this.replaceWith(copy);
+        return Element.prototype.getBoundingClientRect.call(this);
+      };
+    });
+    const hit = (b as unknown as { hit(t: unknown): Promise<boolean | undefined> }).hit.bind(b);
+    assert.equal(await hit(b.page.locator("#x")), undefined);
+    assert.equal(await hit(b.page.locator("#x")), true); // the copy, read in place
+  } finally {
+    await b.close();
+  }
+});
+
 /** A Decider whose Turns answer in order. */
 const turns = (...answers: { done: number; target: Pick }[]): Decider => ({
   ...oracle,
