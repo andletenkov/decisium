@@ -242,7 +242,7 @@ test("executeStep: a replayed comparison fails on Alpha without asking Jev to pi
       { ...noJev, assess: async () => (asked++, assesses("none")) },
       new Cassette(path, "m", mode, undefined, true),
     );
-    assert.notEqual(outcome.outcome, "PASSED");
+    assert.equal(outcome.outcome, "UNVERIFIABLE"); // no subject: nothing to compare, never a pass
     assert.equal(asked, 1);
   }
   // Replay waits for a recorded subject of a loading page before it asks Jev.
@@ -493,13 +493,20 @@ test("runAssertion --judged: a table check is matched by code only, never judged
 
 test("executeStep: a check that names the kind of element ignores the same words in other elements", async () => {
   const step = `the "Draft notes" heading should not appear`;
-  const page = (heading: boolean) =>
+  const page = (button: boolean, heading: boolean) =>
     parseSnapshot(
-      `- button "Export the draft notes" [ref=b]${heading ? `\n- heading "Draft notes" [level=2] [ref=h]` : ""}`,
+      [
+        `- paragraph [ref=p]: Notes`,
+        button ? `- button "Export the draft notes" [ref=b]` : "",
+        heading ? `- heading "Draft notes" [level=2] [ref=h]` : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
     );
+  let asked = 0;
   const live: Decider = {
     ...noJev,
-    intent: async () => ({ role: "heading" }),
+    role: async () => (asked++, sure("heading")),
     assess: async () => ({
       kind: sure("presence"),
       negated: sure("yes"),
@@ -508,8 +515,30 @@ test("executeStep: a check that names the kind of element ignores the same words
       state: sure("enabled"),
     }),
   };
-  const run = (heading: boolean) =>
-    execute(step, "assertion", screens(page(heading)), live, new Cassette(tmp(), "m", "new"));
-  assert.equal((await run(false)).outcome, "PASSED");
-  assert.equal((await run(true)).outcome, "ASSERTION_FAILED");
+  const path = tmp();
+  const run = async (button: boolean, heading: boolean, mode: "new" | "none" = "new", at = path) => {
+    const cassette = new Cassette(at, "m", mode);
+    const r = await execute(step, "assertion", screens(page(button, heading)), live, cassette);
+    cassette.save(r.outcome === "PASSED");
+    return r;
+  };
+  // The text is not shown anywhere: the kind cannot change the verdict, so it is not asked.
+  assert.equal((await run(false, false, "new", tmp())).outcome, "PASSED");
+  assert.equal(asked, 0);
+  // Shown, but only in a button: asked once, and the button does not count.
+  const recorded = await run(true, false);
+  assert.equal(recorded.outcome, "PASSED");
+  assert.equal(recorded.cassette, "recorded");
+  assert.equal(asked, 1);
+  // Replayed without Jev; a heading that shows it fails the check.
+  const replayed = await run(true, true, "none");
+  assert.deepEqual([replayed.outcome, replayed.cassette, asked], ["ASSERTION_FAILED", "replayed", 1]);
+  // Recorded before the question: replay-only reads the text alone, as recorded; with a key it is asked and healed.
+  const file = JSON.parse(readFileSync(path, "utf8"));
+  for (const e of Object.values(file.entries) as { role?: unknown }[]) delete e.role;
+  writeFileSync(path, JSON.stringify(file));
+  assert.equal((await run(true, false, "none")).outcome, "ASSERTION_FAILED");
+  assert.equal(asked, 1);
+  const healed = await run(true, false);
+  assert.deepEqual([healed.outcome, healed.cassette, asked], ["PASSED", "healed", 2]);
 });
