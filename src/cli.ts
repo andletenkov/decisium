@@ -43,8 +43,7 @@ the scenario (or Examples row) at that line.
   proposed in <file>.cassette.repairs.json when its scenario passes, applied by the approve command;
   none: replay, network included (CI); with a key a new or stale Step is resolved live, without one it fails as
   UI_CHANGED; all: resolve everything live. A scenario's recordings change only when it passes: a failed one
-  keeps what it had (a Step with no recording yet is recorded once it passes). Recordings of scenarios no longer in
-  the feature are removed.
+  keeps what it had. A new Step can be recorded even when the scenario fails.
 --approve: with --record new or none, a passed scenario's changed recordings are written to the cassette at once instead of
   proposed (for CI: commit or upload the changed cassettes).
 --parallel <n|auto>: worker processes. Features run side by side, a feature's scenarios one after another. Only for

@@ -10,10 +10,10 @@ page still matches it.
 | `none` | Replay, network included. Use in CI. With a model key, a new Step or a recording that no longer fits is resolved live (a new Step is recorded, a changed one proposed as a repair); with no key it fails as `UI_CHANGED`. |
 | `all` | Resolve everything live; a passed scenario's recordings are replaced. |
 
-A scenario's recordings change only when it passes. A failed scenario keeps the recordings it had, whether the
-scenario or the app is at fault; a Step it reached that had no recording yet is recorded once that Step passes.
-Recordings of scenarios no longer in the feature are removed. Add `--approve` (with `new` or `none`) to write a passed
-scenario's repairs to the cassette at once instead of proposing them.
+Existing recordings are replaced only when their scenario passes, including its `After` hooks. A failed scenario
+keeps the recordings it had; a new Step may still be recorded, including an assertion whose comparison failed.
+Add `--approve` (with `new` or `none`) to write a passing scenario's repairs directly to the cassette. Keys shared
+by multiple scenarios or states are not written: give scenarios distinct names, including expanded Outline row names.
 
 The run summary says what happened:
 

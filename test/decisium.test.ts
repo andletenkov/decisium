@@ -1309,7 +1309,7 @@ test("resolution: look-alikes are told apart by nearby text, never by position",
   assert.equal(typeof find(t, cards(["Backpack", "Backpack", "Backpack"]).elements), "string");
 });
 
-test("cassette: scenarios of one feature on different workers share it; removed scenarios are dropped", async () => {
+test("cassette: scenarios of one feature on different workers share it without dropping old entries", async () => {
   const { mkdtempSync, readFileSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { Cassette } = await import("../src/cassette.ts");
@@ -1333,13 +1333,12 @@ test("cassette: scenarios of one feature on different workers share it; removed 
   await record(upgraded, "d");
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(path, "utf8")).entries).sort(), ["a", "b", "c", "d"]);
 
-  // all: entries of scenarios no longer in the feature are dropped, this run's other workers' entries kept.
+  // all: entries from scenarios that did not run are preserved.
   writeFileSync(path, JSON.stringify({ model: "m1", entries: { "Gone: x": {} } }));
   since = "run-2";
-  const feature = { scenarios: ["S"] };
-  await record(new Cassette(path, "m1", "all", since, true, feature), "S: a");
-  await record(new Cassette(path, "m1", "all", since, true, feature), "S: b");
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(path, "utf8")).entries).sort(), ["S: a", "S: b"]);
+  await record(new Cassette(path, "m1", "all", since), "S: a");
+  await record(new Cassette(path, "m1", "all", since), "S: b");
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(path, "utf8")).entries).sort(), ["Gone: x", "S: a", "S: b"]);
 });
 
 test("scoped presence: code looks for the quoted text inside the area Jev names", async () => {

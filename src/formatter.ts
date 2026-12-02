@@ -84,8 +84,8 @@ export default class DecisiumFormatter extends Formatter {
       { prefix: MARGINAL, line: "marginal pass", title: "Marginal passes", hint: MARGINAL_HINT, steps: [] as string[] },
       {
         prefix: REPAIR,
-        line: "pass with proposed repair",
-        title: "Passes with a proposed repair",
+        line: "pass with a recording resolved again",
+        title: "Passes with recordings resolved again",
         hint: process.env.DECISIUM_APPROVE === "1" ? REPAIR_APPROVED_HINT : REPAIR_HINT,
         steps: [] as string[],
       },

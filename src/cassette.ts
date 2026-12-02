@@ -506,6 +506,7 @@ export class Cassette {
   #staged: Record<string, Repair> = {}; // this scenario's replaced recordings, applied or exported only if it passed
   #changed = new Set<string>(); // keys this instance wrote or removed: the only ones it writes back (parallel workers)
   #approve: boolean;
+  #sharedKeys: ReadonlySet<string>;
   replayed = 0;
   recorded = 0;
   /** Repairs exported for review: by scenarios that passed their unchanged checks. */
@@ -522,7 +523,7 @@ export class Cassette {
    * A scenario's recordings change only as a whole and only when it passes: a failed scenario keeps the ones it had,
    * whether the scenario or the app is at fault. A Step with no recording yet is recorded once it passes.
    * `approve`: a passed scenario's replaced recordings are written at once, not proposed for `decisium approve`
-   * (`all` always does). `scenarios`: every scenario name of the feature; recordings of any other are removed.
+   * (`all` always does).
    */
   constructor(
     path: string,
@@ -530,21 +531,19 @@ export class Cassette {
     mode: RecordMode,
     run?: string,
     canAsk = mode !== "none",
-    { approve = false, scenarios }: { approve?: boolean; scenarios?: readonly string[] } = {},
+    { approve = false, sharedKeys = new Set<string>() }: { approve?: boolean; sharedKeys?: ReadonlySet<string> } = {},
   ) {
     this.path = path;
     this.model = model;
     this.mode = mode;
     this.canAsk = canAsk;
     this.#approve = approve;
+    this.#sharedKeys = sharedKeys;
     const old = this.#read();
     this.#file = { model, run, entries: { ...old?.entries } };
     if (mode === "none") return; // replay-only never rewrites
     if (old && mode === "all") this.#dirty = true; // the header names this run's model
     if (mode === "all") rmSync(repairsOf(path), { force: true }); // they repair recordings this run replaces
-    if (scenarios)
-      for (const key of Object.keys(this.#file.entries))
-        if (!key.startsWith("state:") && !scenarios.some((n) => key.startsWith(`${n}: `))) this.#remove(key);
   }
 
   #read(): File | undefined {
@@ -557,12 +556,6 @@ export class Cassette {
 
   #set(key: string, entry: Entry) {
     this.#file.entries[key] = entry;
-    this.#changed.add(key);
-    this.#dirty = true;
-  }
-
-  #remove(key: string) {
-    delete this.#file.entries[key];
     this.#changed.add(key);
     this.#dirty = true;
   }
@@ -884,6 +877,7 @@ export class Cassette {
           this.replayed++;
           return "replayed";
         }
+        if (this.#sharedKeys.has(key)) return;
         if (!keep || (saved && !success) || broken === "judged" || replayOnly) return; // replayOnly: a Step that asked Jev nothing ("I press Escape")
         if (now.check)
           for (const answer of ["subject", "area"] as const) if (!read.has(answer)) delete now.check[answer];
@@ -946,11 +940,10 @@ export class Cassette {
   #write() {
     // Another worker may have saved other scenarios of this feature since: only this instance's changes go on top.
     const entries = { ...this.#read()?.entries };
-    for (const key of this.#changed)
-      if (key in this.#file.entries) entries[key] = this.#file.entries[key];
-      else delete entries[key];
+    for (const key of this.#changed) entries[key] = this.#file.entries[key];
     this.#file.entries = entries;
     writeJson(this.path, formatFile(this.#file));
+    this.#changed.clear();
     this.#dirty = false;
   }
 }

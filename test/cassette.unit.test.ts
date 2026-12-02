@@ -476,8 +476,24 @@ test("cassette: all mode re-records a scenario only when it passes; a failed one
   // replay-only never rewrites
   const n = recorded({ recall: [["Old", 1]] });
   const before = readFileSync(n, "utf8");
-  new Cassette(n, "m", "none", "run4", false, { scenarios: [] }).save(true);
+  new Cassette(n, "m", "none", "run4", false).save(true);
   assert.equal(readFileSync(n, "utf8"), before);
+});
+
+test("cassette: a later save does not restore keys already written by this worker", async () => {
+  const p = tmp();
+  const a = new Cassette(p, "m", "all");
+  const b = new Cassette(p, "m", "all");
+  const save = async (c: Cassette, key: string, value: string) => {
+    const step = c.step(key, scripted({ recall: sure(value) }).live);
+    await step.recall(key, { [value]: "source" });
+    step.done(true);
+    c.save(true);
+  };
+  await save(a, "S: x", "First");
+  await save(b, "S: x", "Second");
+  await save(a, "T: y", "Other");
+  assert.deepEqual(read(p).entries["S: x"].recall, [["Second", 1]]);
 });
 
 test("cassette: --approve writes a passed scenario's repairs at once; a failed one keeps the old recording", async () => {
@@ -494,14 +510,6 @@ test("cassette: --approve writes a passed scenario's repairs at once; a failed o
   };
   assert.deepEqual(await heal(true), [[saveTarget, 1]]);
   assert.deepEqual(await heal(false), gone.turns[0].target);
-});
-
-test("cassette: recordings of scenarios no longer in the feature are removed; states are kept", () => {
-  const p = tmp();
-  const entries = { "Kept: a": { recall: [["A", 1]] }, "Gone: b": { recall: [["B", 1]] }, "state:login: c": {} };
-  writeFileSync(p, JSON.stringify({ model: "m", entries }));
-  new Cassette(p, "m", "new", undefined, true, { scenarios: ["Kept"] }).save(true);
-  assert.deepEqual(Object.keys(read(p).entries).sort(), ["Kept: a", "state:login: c"]);
 });
 
 test("cassette: in new mode an intent replays only from an unbroken recorded Step; a broken one asks live", async () => {
