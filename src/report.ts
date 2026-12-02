@@ -20,7 +20,7 @@ export const HINTS: Record<string, string> = {
   STEP_TIMEOUT:
     "The step needed more actions than `maxTurns` allows (default 8). Split it into smaller steps, or raise maxTurns for a long flow.",
   UI_CHANGED:
-    "The run replays recorded resolutions (cassette), this step has none that still matches the page, and no model key was given to resolve it again. Provide the key (the step heals live, and its scenario passes with a proposed repair), or rerun with --record new to re-resolve just the changed steps, or --record all to re-record everything.",
+    "The run replays recorded resolutions (cassette), and this step's no longer match the page; the reason says what changed. Without a model key, nothing resolves them again: provide the key (the step heals live, and its scenario passes with a proposed repair), or rerun with --record new to re-resolve just the changed steps. With a key, an action is resolved again only inside the row or card it was recorded in: when that is gone, check the screenshot, and if the change is intended, rerun with --record all.",
   JUDGED_FAILED: "Jev judged that the page does not satisfy the check.",
   APP_ERROR:
     "The step was blocked while the page's server requests failed (5xx), e.g. a record that did not load. Check the app's backend with the failed requests listed; if it is intermittent, rerun. To test an expected error, check for its message.",

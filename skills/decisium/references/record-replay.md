@@ -30,9 +30,10 @@ elsewhere. Only successful action repairs from a passing scenario are proposed. 
 recording changed since, and `--record all` drops all repairs.
 
 A cassette stores Jev's answers, never the page's evidence. A replayed check compares its recorded subject or area
-on the current page. A wrong value returns `ASSERTION_FAILED`; a missing or ambiguous locator, missing recalled
-value, or unsupported old recording returns `UI_CHANGED`. Neither asks Jev to reinterpret the check. Use
-`--record all` to replace a stale check. A new check that returns `ASSERTION_FAILED` is recorded and replays its
+on the current page. A wrong value returns `ASSERTION_FAILED`, and Jev is never asked to reinterpret that check. A
+recorded subject or area that names no element now (missing, or another count of identical twins), a missing recalled
+value, or an unsupported old recording is resolved again like a new check: with a key, live, and proposed as a repair
+when its scenario passes; with no key, `UI_CHANGED`. A new check that returns `ASSERTION_FAILED` is recorded and replays its
 comparison; a check Jev could not answer (`AMBIGUOUS`) is not recorded.
 
 To collapse cassette diffs on GitHub and exclude them from language statistics, add this to `.gitattributes`:

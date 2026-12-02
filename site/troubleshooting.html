@@ -94,8 +94,8 @@ the page text, a rerun command, ready for a coding agent), a screenshot, a Playw
 </tr>
 <tr>
 <td><code>UI_CHANGED</code></td>
-<td>A replayed Step no longer matches the page and no model key was given to resolve it again.</td>
-<td>Provide the key, or re-record with <code>--record new</code>.</td>
+<td>A replayed Step no longer matches the page, and no model key was given to resolve it again, or the row or card a recorded action acted in is gone.</td>
+<td>Without a key: provide it, or re-record with <code>--record new</code>. A gone row or card: if the change is intended, re-record with <code>--record all</code>.</td>
 </tr>
 <tr>
 <td><code>PAGE_TOO_LARGE</code></td>

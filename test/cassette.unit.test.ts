@@ -1184,7 +1184,7 @@ test("cassette: --record all drops repairs of the recordings it replaces", () =>
   assert.equal(existsSync(repairsOf(p)), false);
 });
 
-test("cassette: a renamed check subject needs re-recording even with the same comparison kind (issue #139)", async () => {
+test("cassette: a check subject that names no element now is resolved again and proposed as a repair", async () => {
   const a = {
     kind: sure("value"),
     negated: sure("no"),
@@ -1199,13 +1199,19 @@ test("cassette: a renamed check subject needs re-recording even with the same co
   w.read?.(["subject"]);
   w.done(true);
   rec.save();
-  // Same comparison kind does not prove that the newly selected element is the same subject.
+  // The recorded subject is gone: Jev resolves the check again, as with no cassette, and the recording stays until the
+  // repair is approved. Without a key the Step fails and says how to fix it.
   const now = parseSnapshot(`- list "Items" [ref=e3]:\n  - listitem "Two" [ref=e5]`);
+  await assert.rejects(
+    new Cassette(p, "m", "none").step("S: x", scripted({ assess: a }).live).assess("x", now, false),
+    (err: unknown) =>
+      err instanceof NotYet && err.final instanceof UiChanged && /provide a model key/.test(err.final.reason),
+  );
   const c = new Cassette(p, "m", "new");
   const d = c.step("S: x", scripted({ assess: { ...a, subject: sure("e5") } }).live);
-  await assert.rejects(
-    d.assess("x", now, false),
-    (err: unknown) => err instanceof UiChanged && /re-record with --record all/.test(err.reason),
-  );
-  assert.equal(c.save(true), 0);
+  assert.equal((await d.assess("x", now, false)).subject.choice, "e5");
+  d.read?.(["subject"]);
+  assert.equal(d.done(true), "healed");
+  assert.equal(c.save(true), 1);
+  assert.deepEqual(JSON.parse(readFileSync(p, "utf8")).entries["S: x"].check.subject[0][0].name, "One");
 });

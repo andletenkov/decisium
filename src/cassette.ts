@@ -546,7 +546,9 @@ export class Cassette {
 
   /**
    * The Decider for one Step: replays its recorded resolutions while each still matches exactly one element, else
-   * (from the first that does not) can ask `live` for a replacement. Recorded check elements must resolve as recorded.
+   * (from the first that does not) can ask `live` for a replacement. A check is replaced only when its recorded elements
+   * name none now, never after its comparison: a recorded subject that resolves keeps its verdict (issue #139), and one
+   * that does not is resolved as a run without the cassette would.
    * Call `done` when the Step ends.
    */
   step(
@@ -612,19 +614,6 @@ export class Cassette {
         return undefined;
       }
     };
-
-    // Replay cannot replace any part of a recorded check's meaning.
-    const replayCheck = <T>(get: (e: Entry) => T): T | undefined =>
-      replay((e) => {
-        try {
-          return get(e);
-        } catch (err) {
-          if (typeof err !== "string" && !(err instanceof NotOnPage)) throw err;
-          const why = typeof err === "string" ? err : err.why;
-          const changed = new UiChanged(`the recorded check no longer resolves: ${why}; re-record with --record all`);
-          throw err instanceof NotOnPage && this.mode === "none" ? new NotYet(changed) : changed;
-        }
-      });
 
     /** Actions the answer's top target can do now (none known: undefined); the runner reads only these. */
     const can = (a: TurnAnswer, obs: Observation, keys: string[]) => {
@@ -788,7 +777,7 @@ export class Cassette {
           broken ??= "judged";
           return live.assess(step, obs, judged);
         }
-        const r = replayCheck((e): Assessment => {
+        const r = replay((e): Assessment => {
           if (!e.check) throw "no recorded check";
           if (!e.check.negated) throw "the check was recorded before negation was its own answer (issue #81)";
           return {
@@ -825,7 +814,7 @@ export class Cassette {
       },
       hasRecordedRecall: !!old?.recall,
       recall: async (step, earlier) => {
-        const r = replayCheck((e) => {
+        const r = replay((e) => {
           if (!e.recall) {
             if (e.check) return UNREAD;
             throw "no recorded recall";
