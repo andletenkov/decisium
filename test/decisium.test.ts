@@ -869,6 +869,46 @@ test("runStep refuses low-confidence targets; a sure repeat with no effect is bo
   }
 });
 
+test("Browser: TYPE reads its effect from the field the app re-rendered with its whole row", async () => {
+  // A row keyed by its value: typing remounts the row and the field in it, so the field's container is new too. The
+  // Step types the same way on a fresh resolution and on replay (a shorter settle).
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { Cassette } = await import("../src/cassette.ts");
+  const path = `${mkdtempSync(`${tmpdir()}/cas-`)}/t.cassette.json`;
+  const key: Decider = {
+    ...oracle,
+    turn: async (_s, obs) => {
+      const field = obs.elements.find((e) => e.name === "Key")!;
+      return { done: field.value === "title" ? 1 : 0, target: sure(field.ref) };
+    },
+    value: async () => sure("title"),
+  };
+  const noJev: Decider = { ...oracle, turn: async () => assert.fail("asked Jev") };
+  for (const [mode, decider] of [
+    ["new", key],
+    ["none", noJev],
+  ] as const) {
+    const b = await Browser.open(`data:text/html,<div id=w></div><script>
+      const draw = (v) => { w.innerHTML = '<div role=group aria-label=Row><input aria-label=Key placeholder=key></div>';
+        const i = w.querySelector('input'); i.value = v; i.oninput = e => draw(e.target.value); };
+      draw('key');</script>`);
+    b.replay = mode === "none";
+    try {
+      assert.ok((await b.observe()).elements.find((e) => e.name === "Key")!.parent, "the field has a ref'd container");
+      const cassette = new Cassette(path, "m1", mode);
+      const d = cassette.step("S #1: key", decider);
+      const r = await runStep('I enter "title" in the "Key" field', b, d, () => {});
+      assert.equal(r.outcome, "DONE", `${mode}: ${r.reason}`);
+      assert.equal(d.done(true), mode === "new" ? "recorded" : "replayed");
+      cassette.save(true);
+      assert.equal((await b.observe()).elements.find((e) => e.name === "Key")!.value, "title");
+    } finally {
+      await b.close();
+    }
+  }
+});
+
 /** A Decider whose Turns answer in order. */
 const turns = (...answers: { done: number; target: Pick }[]): Decider => ({
   ...oracle,

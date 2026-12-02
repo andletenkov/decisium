@@ -1227,16 +1227,21 @@ export class Browser {
       if (verb === "CLOSE_TAB") await from.close();
     } else {
       const target = this.at(ref!);
-      // The app may replace the control while re-rendering (a sorted list redrawn on change, a ticking widget): a
-      // locator by role and name inside its container finds the current one on every call, while the ref finds only
-      // the element read. Used when it names one control, as the runner identifies a redrawn one.
+      // The app may replace the control while re-rendering (a sorted list redrawn on change, a ticking widget, a row
+      // keyed by the value typed into it): a locator by role and name inside its container finds the current one on every
+      // call, while the ref finds only the element read. The container is the narrowest one read around the control that
+      // still holds exactly one control of that role and name: a re-render may replace the nearest containers with it.
+      // Several such controls there: none of them is known to be this one, so the ref decides.
       const el = this.last?.elements.find((e) => e.ref === ref);
       const now = async () => {
         if (!el) return target;
-        const p = el.parent;
-        const scope = !p ? this.page : p.role === "iframe" ? this.at(p.ref).contentFrame() : this.at(p.ref);
-        const same = scope.getByRole(el.role as Parameters<Page["getByRole"]>[0], { name: el.name, exact: true });
-        return (await same.count()) === 1 ? same : target;
+        for (let p = el.parent; ; p = p?.parent) {
+          const scope = !p ? this.page : p.role === "iframe" ? this.at(p.ref).contentFrame() : this.at(p.ref);
+          const same = scope.getByRole(el.role as Parameters<Page["getByRole"]>[0], { name: el.name, exact: true });
+          const n = await same.count();
+          if (n === 1) return same;
+          if (n > 1 || !p) return target;
+        }
       };
       // A user's pointer reaches the control, then presses whatever is under it (issue #152): when the move itself
       // replaced the control (a link swapped on mouseenter), the press goes to the point, not to the detached element.
@@ -1278,8 +1283,8 @@ export class Browser {
       } else {
         if (verb === "TYPE") {
           const typed = this.typed(value);
-          await target.fill(typed, opts);
-          const field = await (await now()).elementHandle();
+          await (await now()).fill(typed, opts);
+          const field = await (await now()).elementHandle(opts);
           let held: boolean | undefined; // undefined: not read yet
           if (field) {
             try {
@@ -1300,7 +1305,7 @@ export class Browser {
           if (!held) throw new Error("field does not hold the typed value after TYPE");
         } else {
           const label = this.typed(value);
-          await target.selectOption({ label }, opts);
+          await (await now()).selectOption({ label }, opts);
           const shown = await (await now()).evaluate(
             (el) => (el as HTMLSelectElement).selectedOptions[0]?.label,
             undefined,
