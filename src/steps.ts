@@ -23,7 +23,7 @@ import { dirname, join } from "node:path";
 import { Browser } from "./browser.ts";
 import { Cassette, RECORD_MODES, repairsOf, stepKey, type RecordMode } from "./cassette.ts";
 import { executeStep, type StepReport } from "./execute.ts";
-import { contextFromTags, fromPickle, ownTags, tagValue, toUrl, urlFromTags } from "./feature.ts";
+import { contextFromTags, fromPickle, ownTags, parseGherkin, tagValue, toUrl, urlFromTags } from "./feature.ts";
 import { forOrigin, SavedStorage, type StorageState } from "./saved.ts";
 import { consumerChain, discoverStates, isStateFile, loadStates, type StateDef, type States } from "./states.ts";
 import type { Decider, ScenarioLines } from "./decision.ts";
@@ -141,6 +141,10 @@ Before({ timeout: 30 * 60_000 }, async function (this: Scenario, { pickle, gherk
             record,
             run.path,
             !!env[credentialName(settings().provider)], // a stale recording is resolved again, even with --record none
+            {
+              approve: opt("APPROVE"),
+              scenarios: parseGherkin(readFileSync(pickle.uri, "utf8"), pickle.uri).pickles.map((p) => p.name),
+            },
           );
       deciders.set(pickle.uri, { cassette, live: new ModelDecider() });
     }
@@ -430,7 +434,7 @@ AfterAll(() => {
   for (const { cassette: c } of deciders.values())
     if (c)
       console.log(
-        `Cassette ${c.path}: ${c.replayed} replayed, ${c.recorded} recorded, ${c.repairs} repairs proposed${c.repairs ? ` (review ${repairsOf(c.path)}, then decisium approve ${c.path})` : ""}`,
+        `Cassette ${c.path}: ${c.replayed} replayed, ${c.recorded} recorded, ${c.replaced ? `${c.replaced} replaced, ` : ""}${c.repairs} repairs proposed${c.repairs ? ` (review ${repairsOf(c.path)}, then decisium approve ${c.path})` : ""}`,
       );
 });
 

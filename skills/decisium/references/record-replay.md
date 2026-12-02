@@ -8,7 +8,12 @@ page still matches it.
 |---|---|
 | `new` (default) | Replay; resolve new or no-longer-matching Steps live; a changed recording is proposed as a repair (see below). |
 | `none` | Replay, network included. Use in CI. With a model key, a new Step or a recording that no longer fits is resolved live (a new Step is recorded, a changed one proposed as a repair); with no key it fails as `UI_CHANGED`. |
-| `all` | Resolve everything live and rewrite the cassette. |
+| `all` | Resolve everything live; a passed scenario's recordings are replaced. |
+
+A scenario's recordings change only when it passes. A failed scenario keeps the recordings it had, whether the
+scenario or the app is at fault; a Step it reached that had no recording yet is recorded once that Step passes.
+Recordings of scenarios no longer in the feature are removed. Add `--approve` (with `new` or `none`) to write a passed
+scenario's repairs to the cassette at once instead of proposing them.
 
 The run summary says what happened:
 
@@ -23,11 +28,12 @@ Cassette features/campaign.cassette.json: 2 replayed, 0 recorded, 0 repairs prop
 3. When the UI changes: with a key, the stale Steps heal live. The old recording is kept; a scenario that passes
    writes the old binding, the proposed one and why to `<file>.cassette.repairs.json`. Review it, run
    `decisium approve <file.feature>` to apply it, and commit the cassette. With no key, CI fails as `UI_CHANGED`.
+   In CI, `--approve` writes the repairs of passing scenarios straight to the cassette: upload or commit it.
 
 An action Step is not repeated: repair resumes where its recorded target no longer resolves. Jev gets the old binding
 and the reason it missed. If the quoted row or card is gone, the action fails as `UI_CHANGED` rather than guessing
 elsewhere. Only successful action repairs from a passing scenario are proposed. `approve` drops a repair whose
-recording changed since, and `--record all` drops all repairs.
+recording changed since, and `--record all` drops all repairs (it replaces passed scenarios' recordings itself).
 
 A cassette stores Jev's answers, never the page's evidence. A replayed check compares its recorded subject or area
 on the current page. A wrong value returns `ASSERTION_FAILED`, and Jev is never asked to reinterpret that check. A

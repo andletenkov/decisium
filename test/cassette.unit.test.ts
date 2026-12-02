@@ -445,7 +445,7 @@ test("cassette: a Step that errored, a judged check, or a replay-only Step askin
   assert.equal(jd.done(true), undefined);
 });
 
-test("cassette: all mode re-records over a file from an earlier run, keeps this run's other entries", async () => {
+test("cassette: all mode re-records a scenario only when it passes; a failed one keeps its recordings", async () => {
   const p = recorded({ recall: [["Old", 1]] });
   const { live, calls } = scripted({ recall: sure("New"), intent: { attempt: true } });
   const c = new Cassette(p, "m2", "all", "run1");
@@ -453,30 +453,55 @@ test("cassette: all mode re-records over a file from an earlier run, keeps this 
   assert.equal((await d.recall("x", { New: "s" })).choice, "New");
   assert.deepEqual(await d.intent!("x", false), { attempt: true });
   assert.equal(d.done(true), "recorded");
-  // another worker of this run saved meanwhile
-  writeFileSync(p, JSON.stringify({ model: "m2", run: "run1", entries: { "S: other": { recall: [["O", 1]] } } }));
-  c.save();
-  const file = read(p);
-  assert.equal(file.run, "run1");
-  assert.equal(file.model, "m2");
-  assert.deepEqual(Object.keys(file.entries).sort(), ["S: other", "S: x"]);
-  assert.equal(file.entries["S: x"].intent.attempt, true);
   assert.deepEqual(calls, ["recall", "intent"]);
-  // a stale file alone in all mode is rewritten without its entries even with no Step recorded
+  // another worker of this run saved meanwhile: its scenario stays
+  writeFileSync(
+    p,
+    JSON.stringify({ model: "m", entries: { "S: x": { recall: [["Old", 1]] }, "T: y": { recall: [["O", 1]] } } }),
+  );
+  c.save(true);
+  const file = read(p);
+  assert.equal(file.model, "m2");
+  assert.deepEqual(Object.keys(file.entries).sort(), ["S: x", "T: y"]);
+  assert.equal(file.entries["S: x"].intent.attempt, true);
+  assert.equal(c.replaced, 1);
+  // failed: the old recording stays, whether the scenario or the app is at fault
   const q = recorded({ recall: [["Old", 1]] });
-  new Cassette(q, "m", "all", "run2").save();
-  assert.deepEqual(read(q).entries, {});
-  // ...but kept when another run's worker merged and this run wrote it
-  const r = recorded({ recall: [["Old", 1]] });
-  writeFileSync(r, JSON.stringify({ model: "m", run: "run3", entries: { "S: x": { recall: [["Old", 1]] } } }));
-  const same = new Cassette(r, "m", "all", "run3");
-  same.save();
-  assert.deepEqual(Object.keys(read(r).entries), ["S: x"]);
-  // replay-only never rewrites a stale file
+  const f = new Cassette(q, "m", "all");
+  const e = f.step("S: x", scripted({ recall: sure("New") }).live);
+  await e.recall("x", { New: "s" });
+  e.done(true);
+  f.save(false);
+  assert.deepEqual(read(q).entries["S: x"].recall, [["Old", 1]]);
+  // replay-only never rewrites
   const n = recorded({ recall: [["Old", 1]] });
   const before = readFileSync(n, "utf8");
-  new Cassette(n, "m", "none", "run4").save();
+  new Cassette(n, "m", "none", "run4", false, { scenarios: [] }).save(true);
   assert.equal(readFileSync(n, "utf8"), before);
+});
+
+test("cassette: --approve writes a passed scenario's repairs at once; a failed one keeps the old recording", async () => {
+  const gone = { turns: [{ done: 0, target: [[{ role: "button", name: "Gone", container: "" }, 1]] }] };
+  const heal = async (passed: boolean) => {
+    const p = recorded(gone);
+    const c = new Cassette(p, "m", "new", undefined, true, { approve: true });
+    const d = c.step("S: x", scripted({ turn: { done: 0, target: sure("e2"), action: sure("click") } }).live);
+    await d.turn("x", page, []);
+    assert.equal(d.done(true), "healed");
+    assert.equal(c.save(passed), 0);
+    assert.equal(existsSync(repairsOf(p)), false);
+    return read(p).entries["S: x"].turns[0].target;
+  };
+  assert.deepEqual(await heal(true), [[saveTarget, 1]]);
+  assert.deepEqual(await heal(false), gone.turns[0].target);
+});
+
+test("cassette: recordings of scenarios no longer in the feature are removed; states are kept", () => {
+  const p = tmp();
+  const entries = { "Kept: a": { recall: [["A", 1]] }, "Gone: b": { recall: [["B", 1]] }, "state:login: c": {} };
+  writeFileSync(p, JSON.stringify({ model: "m", entries }));
+  new Cassette(p, "m", "new", undefined, true, { scenarios: ["Kept"] }).save(true);
+  assert.deepEqual(Object.keys(read(p).entries).sort(), ["Kept: a", "state:login: c"]);
 });
 
 test("cassette: in new mode an intent replays only from an unbroken recorded Step; a broken one asks live", async () => {

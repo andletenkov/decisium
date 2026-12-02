@@ -16,6 +16,7 @@ import {
   POSITIONAL,
   POSITIONAL_HINT,
   REPAIR,
+  REPAIR_APPROVED_HINT,
   REPAIR_HINT,
   NO_TRACE,
   parseOutcome,
@@ -85,7 +86,7 @@ export default class DecisiumFormatter extends Formatter {
         prefix: REPAIR,
         line: "pass with proposed repair",
         title: "Passes with a proposed repair",
-        hint: REPAIR_HINT,
+        hint: process.env.DECISIUM_APPROVE === "1" ? REPAIR_APPROVED_HINT : REPAIR_HINT,
         steps: [] as string[],
       },
     ];

@@ -503,47 +503,68 @@ export function approve(path: string): { applied: string[]; stale: string[] } {
 export class Cassette {
   #file: File;
   #dirty = false;
-  #staged: Record<string, Repair> = {}; // this scenario's repairs, exported by save() only if it passed
+  #staged: Record<string, Repair> = {}; // this scenario's replaced recordings, applied or exported only if it passed
+  #changed = new Set<string>(); // keys this instance wrote or removed: the only ones it writes back (parallel workers)
+  #approve: boolean;
   replayed = 0;
   recorded = 0;
   /** Repairs exported for review: by scenarios that passed their unchanged checks. */
   repairs = 0;
+  /** Recordings replaced in place: by passed scenarios under `all` or `approve`. */
+  replaced = 0;
   path: string;
   model: string;
   mode: RecordMode;
   /** Jev can be asked: a recording that no longer fits is resolved again, never a failed Step (issue #90). */
   canAsk: boolean;
-  #run?: string;
 
   /**
-   * `run`: id of this run. Parallel workers each open the feature's cassette; a file last saved by this run holds
-   * another worker's scenarios, so it is not stale for `all`.
+   * A scenario's recordings change only as a whole and only when it passes: a failed scenario keeps the ones it had,
+   * whether the scenario or the app is at fault. A Step with no recording yet is recorded once it passes.
+   * `approve`: a passed scenario's replaced recordings are written at once, not proposed for `decisium approve`
+   * (`all` always does). `scenarios`: every scenario name of the feature; recordings of any other are removed.
    */
-  constructor(path: string, model: string, mode: RecordMode, run?: string, canAsk = mode !== "none") {
+  constructor(
+    path: string,
+    model: string,
+    mode: RecordMode,
+    run?: string,
+    canAsk = mode !== "none",
+    { approve = false, scenarios }: { approve?: boolean; scenarios?: readonly string[] } = {},
+  ) {
     this.path = path;
     this.model = model;
     this.mode = mode;
     this.canAsk = canAsk;
-    this.#run = run;
-    const { file: old, thisRun } = this.#read();
-    this.#file = { model, run, entries: this.#keep(old, thisRun) ?? {} };
-    if (old && !this.#keep(old, thisRun) && mode !== "none") this.#dirty = true; // replay-only never rewrites
+    this.#approve = approve;
+    const old = this.#read();
+    this.#file = { model, run, entries: { ...old?.entries } };
+    if (mode === "none") return; // replay-only never rewrites
+    if (old && mode === "all") this.#dirty = true; // the header names this run's model
     if (mode === "all") rmSync(repairsOf(path), { force: true }); // they repair recordings this run replaces
+    if (scenarios)
+      for (const key of Object.keys(this.#file.entries))
+        if (!key.startsWith("state:") && !scenarios.some((n) => key.startsWith(`${n}: `))) this.#remove(key);
   }
 
-  #read(): { file?: File; thisRun: boolean } {
+  #read(): File | undefined {
     try {
-      if (!existsSync(this.path)) return { thisRun: false };
-      const file: File = JSON.parse(readFileSync(this.path, "utf8"));
-      return { file, thisRun: this.#run !== undefined && file.run === this.#run };
+      return existsSync(this.path) ? JSON.parse(readFileSync(this.path, "utf8")) : undefined;
     } catch (err) {
       throw new Error(`Cannot read cassette ${this.path}: ${(err as Error).message}. Delete it to record again.`);
     }
   }
 
-  /** Entries of a file on disk worth keeping: in `all` mode only those recorded in this run. */
-  #keep(file: File | undefined, thisRun: boolean): Record<string, Entry> | undefined {
-    return file && (this.mode !== "all" || thisRun) ? file.entries : undefined;
+  #set(key: string, entry: Entry) {
+    this.#file.entries[key] = entry;
+    this.#changed.add(key);
+    this.#dirty = true;
+  }
+
+  #remove(key: string) {
+    delete this.#file.entries[key];
+    this.#changed.add(key);
+    this.#dirty = true;
   }
 
   /**
@@ -562,7 +583,8 @@ export class Cassette {
     done(keep: boolean, success?: boolean): "replayed" | "recorded" | "healed" | undefined;
     positional(): string[];
   } {
-    const saved = this.mode === "all" ? undefined : this.#file.entries[key];
+    const existing = this.#file.entries[key];
+    const saved = this.mode === "all" ? undefined : existing; // `all` resolves every Step live
     const old = saved && mapEntry(saved, (value) => fill(value, generated));
     const now: Entry = { confidence: settings().confidence };
     const decisionStart = live.decisions?.length ?? 0;
@@ -868,19 +890,19 @@ export class Cassette {
         const decisions = [...(old?.decisions ?? []), ...(live.decisions?.slice(decisionStart) ?? [])];
         if (decisions.length) now.decisions = decisions;
         const entry = mapEntry(now, (value) => templateValue(value, generated));
-        if (saved) {
-          // A repair replaces the recording only once a person approves it (decisium approve).
-          if (
-            JSON.stringify([entry.turns, entry.check, entry.role]) !==
-            JSON.stringify([saved.turns, saved.check, saved.role])
-          ) {
-            this.#staged[key] = { reason: broken ?? "resolved again", was: saved, proposed: entry };
-            log(`  (cassette: repair proposed in ${repairsOf(this.path)} if the scenario passes)`);
+        if (existing) {
+          // A recording is replaced only once its scenario passes; without `approve`, once a person approves it.
+          // `all` replaces the whole recording; a repair, only what decides the target.
+          const decisive = (e: Entry) => (this.mode === "all" ? e : [e.turns, e.check, e.role]);
+          if (JSON.stringify(decisive(entry)) !== JSON.stringify(decisive(existing))) {
+            this.#staged[key] = { reason: broken ?? "re-recorded", was: existing, proposed: entry };
+            if (!this.#applies) log(`  (cassette: repair proposed in ${repairsOf(this.path)} if the scenario passes)`);
           }
-          return "healed";
+          if (this.mode !== "all") return "healed";
+          this.recorded++;
+          return "recorded";
         }
-        this.#file.entries[key] = entry;
-        this.#dirty = true;
+        this.#set(key, entry);
         this.recorded++;
         return "recorded";
       },
@@ -892,13 +914,25 @@ export class Cassette {
     return candidates(this.#file.entries[key]).map(([r, p], i) => `${i + 1}. ${describe(r)} (${Math.round(p * 100)}%)`);
   }
 
+  /** A passed scenario's replaced recordings are written at once, not proposed. */
+  get #applies() {
+    return this.mode === "all" || this.#approve;
+  }
+
   /**
-   * Ends a scenario. Repairs from a passed scenario are exported for review. Returns how many were.
+   * Ends a scenario. A passed scenario's replaced recordings are written (`all`, `approve`) or exported for review.
+   * Returns how many were exported.
    */
   save(passed = false): number {
     const staged = passed ? this.#staged : {};
-    const exported = Object.keys(staged).length;
     this.#staged = {};
+    if (this.#applies) {
+      for (const [key, r] of Object.entries(staged)) this.#set(key, r.proposed);
+      this.replaced += Object.keys(staged).length;
+      if (this.#dirty) this.#write();
+      return 0;
+    }
+    const exported = Object.keys(staged).length;
     if (exported)
       writeJson(
         repairsOf(this.path),
@@ -910,8 +944,13 @@ export class Cassette {
   }
 
   #write() {
-    const { file, thisRun } = this.#read(); // another worker may have saved scenarios of this feature since
-    this.#file.entries = { ...this.#keep(file, thisRun), ...this.#file.entries };
+    // Another worker may have saved other scenarios of this feature since: only this instance's changes go on top.
+    const entries = { ...this.#read()?.entries };
+    for (const key of this.#changed)
+      if (key in this.#file.entries) entries[key] = this.#file.entries[key];
+      else delete entries[key];
+    this.#file.entries = entries;
     writeJson(this.path, formatFile(this.#file));
+    this.#dirty = false;
   }
 }
