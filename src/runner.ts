@@ -21,9 +21,9 @@ import {
   type ScenarioLines,
   type TurnAnswer,
 } from "./decision.ts";
-import { verdict as checkVerdict, type Verdict } from "./check.ts";
+import { kindMatters, verdict as checkVerdict, type Verdict } from "./check.ts";
 import { changes } from "./change.ts";
-import { MASK, type Dialog, type Element, type Observation } from "./observation.ts";
+import { MASK, within, type Dialog, type Element, type Observation } from "./observation.ts";
 
 export type StepOutcome =
   | "DONE"
@@ -78,6 +78,19 @@ export interface StepResult {
 
 /** A Step's target did not arrive in time: the last answer, `waited`, stands. */
 class TargetNeverCame extends Error {}
+
+/**
+ * The control `el` is on `obs` once the page redrew it: the one control with its role and name in the nearest container
+ * read around `el` that `obs` still shows (a re-render may replace the nearest ones with it). Several or none there:
+ * undefined, as no control is known to be this one. browser.ts finds the control to act on the same way.
+ */
+export function redrawnAs(el: Element, obs: Observation): Element | undefined {
+  const containers = [...obs.readable, ...obs.areas];
+  let scope: Element | undefined;
+  for (let p = el.parent; p && !scope; p = p.parent) scope = containers.find((e) => e.ref === p!.ref);
+  const twins = obs.elements.filter((e) => e.role === el.role && e.name === el.name && (!scope || within(e, scope)));
+  return twins.length === 1 ? twins[0] : undefined;
+}
 
 /** `ask` on `obs`, re-observing after each change while it throws NotYet. */
 async function settled<T>(
@@ -178,6 +191,7 @@ export async function runAssertion(
     );
   let recallNote = "";
   let recall: Pick | undefined;
+  let role: Pick | undefined; // the kind of element the check names, asked once, only when it could matter
   if (!values.length && !table && (decider.hasRecordedRecall || Object.keys(earlier).length)) {
     const r = await decider.recall(said, earlier);
     log(`  Recall: ${fmt(r)}`);
@@ -243,14 +257,20 @@ export async function runAssertion(
     // The same page as last time (a request ended, the page did not change): the same answer, Jev is not asked again.
     // --judged: code first; Jev judges, with evidence code verifies, only what code cannot decide (ADR 0001).
     if (assessed?.text !== obs.text) assessed = { text: obs.text, a: await decider.assess(said, obs, false) };
-    const expectation = { values, table, list, exact, recall, role: intent?.role };
-    let v = checkVerdict(assessed.a, obs, expectation);
+    const expectation = { values, table, list, exact, recall };
+    if (!role && decider.role && kindMatters(assessed.a, obs, expectation)) {
+      role = await decider.role(said);
+      log(`  Element kind: ${fmt(role)}`);
+    }
+    // Unsure which kind: the text alone, as a check that names none.
+    const shown = role && gate(role) && role.choice !== "none" ? { ...expectation, role: role.choice } : expectation;
+    let v = checkVerdict(assessed.a, obs, shown);
     decider.read?.(v.reads ?? []);
     // A table check is matched row by row by code only: it is never judged.
     const undecided = ["AMBIGUOUS", "UNVERIFIABLE"].includes(v.outcome) || (ended && v.outcome === "PENDING");
     if (judged && !table && undecided) {
       assessed.all ??= await decider.assess(said, obs, true);
-      const j = checkVerdict(assessed.all, obs, expectation);
+      const j = checkVerdict(assessed.all, obs, shown);
       v = {
         ...j,
         details: [...v.details, `  Code cannot decide (${v.outcome}: ${v.reason}); Jev judges it`, ...j.details],
@@ -587,11 +607,8 @@ async function act(
     const before = (await rt.stale?.()) ? await rt.observe() : obs;
     // Resolution and dispatch are apart (issue #135): the target must still be the same actionable control (a ref
     // names one element; `elements` holds no disabled one), else ask again. Not stale: the Turn's page is the page.
-    // A control the page redrew (a ticking widget) is the one control with its role and name in the same container.
-    const redrawn =
-      el && before.elements.filter((e) => e.role === el.role && e.name === el.name && e.parent?.ref === el.parent?.ref);
-    const still =
-      el && (before.elements.find((e) => e.ref === el.ref) ?? (redrawn?.length === 1 ? redrawn[0] : undefined));
+    // A control the page redrew (a ticking widget, a row keyed by its value) is found as redrawnAs finds it.
+    const still = el && (before.elements.find((e) => e.ref === el.ref) ?? redrawnAs(el, before));
     if (el && (!still || still.role !== el.role || still.name !== el.name)) {
       log(`  Target changed before acting: ${el.line}`);
       obs = before;

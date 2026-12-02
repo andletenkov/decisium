@@ -909,6 +909,26 @@ test("Browser: TYPE reads its effect from the field the app re-rendered with its
   }
 });
 
+test("Browser: a field gone from a container still on the page is not replaced by a same-named one elsewhere", async () => {
+  process.env.DECISIUM_INTERACTION_TIMEOUT = "500";
+  const b = await Browser.open(
+    `data:text/html,<div role=list aria-label=Rows><div role=group aria-label=Row><input aria-label=Key></div></div><div id=side></div>`,
+  );
+  try {
+    const key = (await b.observe()).elements.find((e) => e.name === "Key")!;
+    // The row is removed, and another "Key" field appears outside the list.
+    await b.page.evaluate(() => {
+      document.querySelector("[role=group]")!.remove();
+      document.getElementById("side")!.innerHTML = "<input aria-label=Key>";
+    });
+    await assert.rejects(b.execute({ verb: "TYPE", ref: key.ref, value: "title" }));
+    assert.equal(await b.page.locator("#side input").inputValue(), "");
+  } finally {
+    delete process.env.DECISIUM_INTERACTION_TIMEOUT;
+    await b.close();
+  }
+});
+
 /** A Decider whose Turns answer in order. */
 const turns = (...answers: { done: number; target: Pick }[]): Decider => ({
   ...oracle,
@@ -1877,9 +1897,10 @@ test("Jev decider maps model choices back to values and element refs", async (t)
     assert.equal((await jev.dialog("answer", dialog, ["Ada"])).choice, "Ada");
     assert.equal((await jev.assess("Name", obs, true)).judged, 1);
     await jev.intent("type name", false);
-    assert.equal((await jev.intent('the "Draft notes" heading should not appear', true)).role, "heading");
+    await jev.intent("check name", true);
+    assert.equal((await jev.role('the "Draft notes" heading should not appear')).choice, "heading");
     selected.names = "no";
-    assert.equal((await jev.intent('"Draft notes" should not appear in the list', true)).role, undefined);
+    assert.equal((await jev.role('"Draft notes" should not appear in the list')).choice, "none");
   } finally {
     if (key === undefined) delete process.env.TYPESAFE_API_KEY;
     else process.env.TYPESAFE_API_KEY = key;
