@@ -12,6 +12,7 @@ import {
   AREA_MISSING,
   AREA_PAGE,
   ASSERTION_KINDS,
+  ELEMENT_ROLES,
   NEGATED,
   SCOPED,
   capabilities,
@@ -133,18 +134,6 @@ const INTENT_KEYS = [
   ),
   ..."Control+A Control+C Control+V Control+K Control+Z Meta+K Shift+Tab".split(" "),
 ];
-/**
- * The kinds of element a check can name as showing its text: the WAI-ARIA 1.2 roles, as snapshots name them. Not
- * `generic`, `none` or `presentation`, which no Step names.
- */
-const ELEMENT_ROLES = (
-  "alert alertdialog application article banner blockquote button caption cell checkbox code columnheader combobox " +
-  "complementary contentinfo definition deletion dialog document emphasis feed figure form grid gridcell group heading " +
-  "img insertion link list listbox listitem log main marquee math menu menubar menuitem menuitemcheckbox " +
-  "menuitemradio meter navigation note option paragraph progressbar radio radiogroup region row rowgroup rowheader " +
-  "scrollbar search searchbox separator slider spinbutton status strong subscript superscript switch tab table " +
-  "tablist tabpanel term textbox time timer toolbar tooltip tree treegrid treeitem"
-).split(" ");
 const NAVIGATIONS = {
   none: "None of these: `step` is not only a browser navigation.",
   BACK: "Go back in the browser history.",
@@ -412,15 +401,6 @@ export class ModelDecider implements Decider {
       ? {
           value,
           exact: choice("Does `step` say a list must match exactly, with nothing else, or in a given order?", YES_NO),
-          // Two questions, as for keys: one choice over "none" + every role spreads "none" thin.
-          names: choice(
-            'Does `step` name the kind of element that shows the text (e.g. the "Winter Sale" heading, the "Save" button), not only a place to look in?',
-            YES_NO,
-          ),
-          role: choice(
-            "Which kind of element does `step` say shows the text (its ARIA role)?",
-            Object.fromEntries(ELEMENT_ROLES.map((r) => [r, `A ${r}.`])),
-          ),
         }
       : {
           value,
@@ -449,7 +429,6 @@ export class ModelDecider implements Decider {
     if (v && v !== "none") out.value = sp[Number(v.slice(1))];
     if (check) {
       out.exact = yes(a.exact);
-      if (yes(a.names)) out.role = sure(a.role);
     } else {
       // Bench: a 0.95 gate still read `I enter "invalid" in Email` as an attempt (harmless: typing is done once typed)
       // and lost a real one, so attempts use the normal gate.
@@ -464,6 +443,33 @@ export class ModelDecider implements Decider {
       out.clear = yes(a.clear);
     }
     return Object.fromEntries(Object.entries(out).filter(([, x]) => x !== undefined)) as Intent;
+  }
+
+  /**
+   * One request, no page: whether the check names the kind of element that shows its text, and which. Two questions, as
+   * for keys: one choice over "none" + every role spreads "none" thin. Folded into one answer: "none" carries "no".
+   */
+  async role(step: string): Promise<Pick> {
+    const a = (
+      await this.#ask({
+        state: { check: step },
+        questions: {
+          names: choice(
+            'Read only the words of `check` outside its quotes: do they name the kind of element that shows the text (e.g. the "Winter Sale" heading, the "Save" button), not only a place to look in?',
+            YES_NO,
+          ),
+          role: choice(
+            "Which kind of element does `check` say shows the text (its ARIA role)?",
+            Object.fromEntries(ELEMENT_ROLES.map((r) => [r, `A ${r}.`])),
+          ),
+        },
+      })
+    ).answers;
+    const yesP = a.names.probabilities.yes ?? 0;
+    const probabilities: Record<string, number> = { none: 1 - yesP };
+    for (const [r, p] of Object.entries(a.role.probabilities)) probabilities[r] = p * yesP;
+    const top = Object.entries(probabilities).sort((x, y) => y[1] - x[1])[0][0];
+    return { choice: top, probabilities };
   }
 
   async assess(step: string, obs: Observation, judged: boolean): Promise<Assessment> {

@@ -23,7 +23,7 @@ export interface Expectation {
   list?: boolean;
   exact?: boolean;
   recall?: Pick;
-  /** The kind of element (ARIA role) the Step names as showing its text (Intent.role): presence looks at those only. */
+  /** The kind of element (an ELEMENT_ROLES role) the Step names as showing its text: presence looks at those only. */
   role?: string;
 }
 
@@ -258,9 +258,8 @@ function evaluate(
   negated: boolean,
   a: Assessment,
   obs: Observation,
-  values: string[],
+  { values, role }: Expectation,
   log: (line: string) => void,
-  role?: string,
 ): Reading {
   if (kind === "fuzzy")
     return {
@@ -652,6 +651,18 @@ function columnOf(header: Element, obs: Observation, value: string, expected: bo
 
 export type Verdict = Reading & { details: string[] };
 
+/** A role no element has: presence that looks at it finds nothing. */
+const NO_ELEMENT = "\u0000";
+
+/**
+ * Whether the kind of element the Step names could change this verdict (Decider.role): only when the quoted text is
+ * shown somewhere, since looking at fewer elements can only find less. Not shown anywhere: the kind is not asked.
+ */
+export function kindMatters(a: Assessment, obs: Observation, expectation: Expectation): boolean {
+  if (expectation.role !== undefined || !expectation.values.length) return false;
+  return verdict(a, obs, expectation).outcome !== verdict(a, obs, { ...expectation, role: NO_ELEMENT }).outcome;
+}
+
 /** Pure Check verdict; diagnostics are returned for the runner to log, never emitted here. PENDING is not final. */
 export function verdict(a: Assessment, obs: Observation, expectation: Expectation): Verdict {
   const details = [`  Kind: ${fmt(a.kind)}  Negated: ${fmt(a.negated)}`];
@@ -693,7 +704,9 @@ function check(
     };
   const all = kinds.map((kind) => ({
     kind,
-    ...(kind === "rows" ? matchRows(a, obs, table!, exact, log) : evaluate(kind, negated, a, obs, values, log, role)),
+    ...(kind === "rows"
+      ? matchRows(a, obs, table!, exact, log)
+      : evaluate(kind, negated, a, obs, { values, role }, log)),
   }));
   const applicable = all.filter((r) => !r.inapplicable);
   const reads = [...new Set(all.flatMap((r) => r.reads ?? []))];

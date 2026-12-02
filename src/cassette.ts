@@ -87,6 +87,8 @@ interface Entry {
   turns?: Turn[];
   check?: Check;
   recall?: Answer;
+  /** Decider.role, when it was asked. */
+  role?: Answer;
   pinned?: { turn: number; candidate: number; resolution: Resolution; original: Answer }[];
   intent?: Intent; // already gated (jev.ts); absent in cassettes recorded before issue #31: read by the rules alone
 }
@@ -827,6 +829,20 @@ export class Cassette {
         now.recall = store(a);
         return a;
       },
+      ...(live.role && {
+        role: async (step: string) => {
+          // Recorded before the question, or not asked then (the text was not shown): replay-only reads the check by
+          // its text alone, as recorded; Jev, if it can be asked, answers it.
+          if (old && !broken && !old.role && replayOnly) return UNREAD;
+          const r = replay((e) => {
+            if (!e.role) throw "the kind of element the check names was not recorded";
+            return loadRecorded(e.role);
+          });
+          const a = r ?? (await live.role!(step));
+          now.role = store(a);
+          return a;
+        },
+      }),
       read: (answers) => {
         for (const a of answers) read.add(a);
       },
@@ -854,7 +870,10 @@ export class Cassette {
         const entry = mapEntry(now, (value) => templateValue(value, generated));
         if (saved) {
           // A repair replaces the recording only once a person approves it (decisium approve).
-          if (JSON.stringify([entry.turns, entry.check]) !== JSON.stringify([saved.turns, saved.check])) {
+          if (
+            JSON.stringify([entry.turns, entry.check, entry.role]) !==
+            JSON.stringify([saved.turns, saved.check, saved.role])
+          ) {
             this.#staged[key] = { reason: broken ?? "resolved again", was: saved, proposed: entry };
             log(`  (cassette: repair proposed in ${repairsOf(this.path)} if the scenario passes)`);
           }
