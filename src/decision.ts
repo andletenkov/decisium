@@ -150,20 +150,19 @@ export function grouped(p: Pick, obs: Observation, action?: Pick, keys: string[]
 const POINTER = new Set(["click", "double click", "right click", "hover", "drag"]);
 /**
  * Content and the one candidate holding it are one target for a pointer action (issue #180): the pointer on the content
- * is on its holder too, and content (not a control role) adds no behaviour of its own. Jev split "the step showing
- * 'Agent: Alpha agent'" 0.45 node / 0.20 its text. The pair's sum goes to the one Jev weighted more. A holder with
- * more than one weighted candidate inside stays apart: which of them is meant is a real question.
+ * is on its holder too, so acting on the content answers both readings; acting on the holder's centre may miss the
+ * content. Jev split "the step showing 'Agent: Alpha agent'" 0.45 node / 0.20 its text. The content (not a control
+ * role) keeps the sum. A holder with more than one weighted candidate inside stays apart: which is meant is a real
+ * question. Innermost holders first, so a chain A > B > C ends in C.
  */
 function joinContent(probabilities: Record<string, number>, obs: Observation) {
-  const weighted = obs.elements.filter((e) => (probabilities[e.ref] ?? 0) > 0);
-  for (const outer of weighted) {
-    const inside = weighted.filter((e) => e !== outer && within(e, outer));
-    const inner = inside[0];
-    if (inside.length !== 1 || ACTIONABLE.has(inner.role) || !probabilities[outer.ref] || !probabilities[inner.ref])
-      continue;
-    const [keep, drop] = probabilities[outer.ref] >= probabilities[inner.ref] ? [outer, inner] : [inner, outer];
-    probabilities[keep.ref] += probabilities[drop.ref];
-    delete probabilities[drop.ref];
+  const weighted = (e: Element) => (probabilities[e.ref] ?? 0) > 0;
+  for (const outer of [...obs.elements].reverse()) {
+    if (!weighted(outer)) continue;
+    const inside = obs.elements.filter((e) => e !== outer && weighted(e) && within(e, outer));
+    if (inside.length !== 1 || ACTIONABLE.has(inside[0].role)) continue;
+    probabilities[inside[0].ref] += probabilities[outer.ref];
+    delete probabilities[outer.ref];
   }
 }
 

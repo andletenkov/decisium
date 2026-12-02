@@ -232,10 +232,12 @@ test("grouped: content and the one candidate holding it are one target for a poi
   );
   const click = { choice: "click", probabilities: {} };
   const g = grouped({ choice: "e4", probabilities: { e4: 0.4, e5: 0.2, e2: 0.33, none: 0.07 } }, obs, click);
-  assert.deepEqual(g.probabilities, { e4: 0.6000000000000001, e2: 0.33, none: 0.07 });
+  assert.deepEqual(g.probabilities, { e5: 0.6000000000000001, e2: 0.33, none: 0.07 });
   assert.ok(gate(g, 0.5, 0.1));
-  // The heavier of the pair keeps the sum: the click lands on the content, inside its holder.
-  assert.equal(grouped({ choice: "e5", probabilities: { e4: 0.2, e5: 0.4 } }, obs, click).choice, "e5");
+  // The content keeps the sum: a pointer on it is on its holder too. A chain ends in the innermost.
+  assert.deepEqual(grouped({ choice: "e3", probabilities: { e3: 0.3, e4: 0.2, e5: 0.1 } }, obs, click).probabilities, {
+    e5: 0.6000000000000001,
+  });
   // Not for a typed value, nor when the inner one is a control, nor between two weighted pieces of content.
   assert.equal(
     grouped({ choice: "e4", probabilities: { e4: 0.4, e5: 0.2 } }, obs, { choice: "type", probabilities: {} })
