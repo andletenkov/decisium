@@ -12,7 +12,15 @@ test("runId is substituted everywhere, without interpreting other text", () => {
 
 test("run ID fits the documented name within 40 characters", () => {
   const id = newRunId();
-  assert.match(id, /^[A-Za-z0-9_-]{16}$/);
+  assert.match(id, /^\d{22}$/);
   assert.ok(`Autotest agent ${id}`.length <= 40);
   assert.notEqual(id, newRunId());
+});
+
+test("runId survives the forms an app derives from a typed name (issue #179)", () => {
+  const id = newRunId();
+  const name = `Report ${id}`;
+  const slug = (s: string, sep: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, sep);
+  for (const derived of [name.toLowerCase(), name.toUpperCase(), slug(name, "-"), slug(name, "_")])
+    assert.ok(derived.includes(id), derived);
 });

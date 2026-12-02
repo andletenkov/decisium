@@ -90,7 +90,7 @@ And I create an agent named "Autotest agent {{decisium.runId}}"
 ```
 
 An action table runs one Step per row. A check table is matched to a table on the page by column header.
-`{{decisium.runId}}` is a random ID, the same for the whole run.
+`{{decisium.runId}}` is a random 22-digit number, the same for the whole run.
 
 ## Out of scope
 
