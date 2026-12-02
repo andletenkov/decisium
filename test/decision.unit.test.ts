@@ -216,3 +216,35 @@ test("traced: non-function properties pass through; other questions trace step a
     ["value", { step: "s", element: `textbox "N"`, answer: sure("v") }],
   ]);
 });
+
+test("grouped: content and the one candidate holding it are one target for a pointer action (issue #180)", () => {
+  const obs = parseSnapshot(
+    [
+      `- toolbar "Add a step" [ref=e1]:`,
+      `  - button "Alpha agent · stub model" [ref=e2]`,
+      `- application "Canvas" [ref=e3]:`,
+      `  - group "alpha-agent-x1y2" [ref=e4]:`,
+      `    - paragraph [ref=e5]: "Agent: Alpha agent"`,
+      `    - paragraph [ref=e6]: stub model · ready`,
+      `  - group "beta" [ref=e7]:`,
+      `    - button "Run" [ref=e8]`,
+    ].join("\n"),
+  );
+  const click = { choice: "click", probabilities: {} };
+  const g = grouped({ choice: "e4", probabilities: { e4: 0.4, e5: 0.2, e2: 0.33, none: 0.07 } }, obs, click);
+  assert.deepEqual(g.probabilities, { e4: 0.6000000000000001, e2: 0.33, none: 0.07 });
+  assert.ok(gate(g, 0.5, 0.1));
+  // The heavier of the pair keeps the sum: the click lands on the content, inside its holder.
+  assert.equal(grouped({ choice: "e5", probabilities: { e4: 0.2, e5: 0.4 } }, obs, click).choice, "e5");
+  // Not for a typed value, nor when the inner one is a control, nor between two weighted pieces of content.
+  assert.equal(
+    grouped({ choice: "e4", probabilities: { e4: 0.4, e5: 0.2 } }, obs, { choice: "type", probabilities: {} })
+      .probabilities.e5,
+    0.2,
+  );
+  assert.equal(grouped({ choice: "e7", probabilities: { e7: 0.4, e8: 0.2 } }, obs, click).probabilities.e8, 0.2);
+  assert.equal(
+    grouped({ choice: "e4", probabilities: { e4: 0.4, e5: 0.2, e6: 0.1 } }, obs, click).probabilities.e5,
+    0.2,
+  );
+});

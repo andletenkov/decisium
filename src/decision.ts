@@ -1,7 +1,7 @@
 // The Decision module (task 0053): the seam to the decision model (Decider), the answers its questions can have, the
 // confidence gates, and the tracing every answer gets. Jev (jev.ts) and the tests' scripted fakes are its adapters; cassette.ts replays answers across it.
 import { settings, type Settings } from "./options.ts";
-import type { Element, Observation } from "./observation.ts";
+import { ACTIONABLE, within, type Element, type Observation } from "./observation.ts";
 
 export interface Pick {
   choice: string;
@@ -142,8 +142,29 @@ export function grouped(p: Pick, obs: Observation, action?: Pick, keys: string[]
     const into = id ? (first.get(id) ?? (first.set(id, k), k)) : k;
     probabilities[into] = (probabilities[into] ?? 0) + v;
   }
+  if (how && POINTER.has(how)) joinContent(probabilities, obs);
   const choice = Object.entries(probabilities).sort((a, b) => b[1] - a[1])[0]?.[0] ?? p.choice;
   return { ...p, choice, probabilities };
+}
+
+const POINTER = new Set(["click", "double click", "right click", "hover", "drag"]);
+/**
+ * Content and the one candidate holding it are one target for a pointer action (issue #180): the pointer on the content
+ * is on its holder too, and content (not a control role) adds no behaviour of its own. Jev split "the step showing
+ * 'Agent: Alpha agent'" 0.45 node / 0.20 its text. The pair's sum goes to the one Jev weighted more. A holder with
+ * more than one weighted candidate inside stays apart: which of them is meant is a real question.
+ */
+function joinContent(probabilities: Record<string, number>, obs: Observation) {
+  const weighted = obs.elements.filter((e) => (probabilities[e.ref] ?? 0) > 0);
+  for (const outer of weighted) {
+    const inside = weighted.filter((e) => e !== outer && within(e, outer));
+    const inner = inside[0];
+    if (inside.length !== 1 || ACTIONABLE.has(inner.role) || !probabilities[outer.ref] || !probabilities[inner.ref])
+      continue;
+    const [keep, drop] = probabilities[outer.ref] >= probabilities[inner.ref] ? [outer, inner] : [inner, outer];
+    probabilities[keep.ref] += probabilities[drop.ref];
+    delete probabilities[drop.ref];
+  }
 }
 
 /** What a check compares; whether it says "not" is NEGATED (a state names its own polarity: enabled, unchecked). */
