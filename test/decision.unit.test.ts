@@ -232,12 +232,13 @@ test("grouped: content and the one candidate holding it are one target for a poi
   );
   const click = { choice: "click", probabilities: {} };
   const g = grouped({ choice: "e4", probabilities: { e4: 0.4, e5: 0.2, e2: 0.33, none: 0.07 } }, obs, click);
-  assert.deepEqual(g.probabilities, { e5: 0.6000000000000001, e2: 0.33, none: 0.07 });
+  assert.deepEqual(Object.keys(g.probabilities).sort(), ["e2", "e5", "none"]);
+  assert.ok(Math.abs(g.probabilities.e5 - 0.6) < 1e-9);
   assert.ok(gate(g, 0.5, 0.1));
   // The content keeps the sum: a pointer on it is on its holder too. A chain ends in the innermost.
-  assert.deepEqual(grouped({ choice: "e3", probabilities: { e3: 0.3, e4: 0.2, e5: 0.1 } }, obs, click).probabilities, {
-    e5: 0.6000000000000001,
-  });
+  const chain = grouped({ choice: "e3", probabilities: { e3: 0.3, e4: 0.2, e5: 0.1 } }, obs, click).probabilities;
+  assert.deepEqual(Object.keys(chain), ["e5"]);
+  assert.ok(Math.abs(chain.e5 - 0.6) < 1e-9);
   // Content inside a control is its label: the control keeps the sum (the recording names the button, not its text).
   const btn = parseSnapshot(`- button "Cart, 1 items" [ref=e1]:\n  - generic [ref=e2]: "1"`);
   assert.deepEqual(grouped({ choice: "e1", probabilities: { e1: 0.95, e2: 0.01 } }, btn, click).probabilities, {

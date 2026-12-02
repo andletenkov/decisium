@@ -80,6 +80,7 @@ export const ACTIONS = {
  * The page: scroll, wait, history; tabs while more than one is open; keys the Step names (`keys`, task 0039). Enter:
  * the focused text field's.
  */
+const GESTURES = ["hover", "double click", "right click", "drag"];
 export function capabilities(target: Element | typeof PAGE, obs: Observation, keys: string[] = []): string[] {
   if (target === PAGE)
     return [
@@ -100,14 +101,7 @@ export function capabilities(target: Element | typeof PAGE, obs: Observation, ke
       : target.verb === "SELECT"
         ? ["select"]
         : ["click", "upload"];
-  return [
-    ...own,
-    "hover",
-    "double click",
-    "right click",
-    "drag",
-    ...(/\[scrollable\]/.test(target.state) ? ["scroll down", "scroll up"] : []),
-  ];
+  return [...own, ...GESTURES, ...(/\[scrollable\]/.test(target.state) ? ["scroll down", "scroll up"] : [])];
 }
 
 /** Choice text of an action: ACTIONS, or a key the Step names. */
@@ -147,7 +141,7 @@ export function grouped(p: Pick, obs: Observation, action?: Pick, keys: string[]
   return { ...p, choice, probabilities };
 }
 
-const POINTER = new Set(["click", "double click", "right click", "hover", "drag"]);
+const POINTER = new Set(["click", ...GESTURES]);
 /**
  * Content and the one candidate holding it are one target for a pointer action (issue #180): the pointer on the content
  * is on its holder too, so acting on the content answers both readings; acting on the holder's centre may miss the
