@@ -152,7 +152,7 @@ const POINTER = new Set(["click", "double click", "right click", "hover", "drag"
  * Content and the one candidate holding it are one target for a pointer action (issue #180): the pointer on the content
  * is on its holder too, so acting on the content answers both readings; acting on the holder's centre may miss the
  * content. Jev split "the step showing 'Agent: Alpha agent'" 0.45 node / 0.20 its text. The content (not a control
- * role) keeps the sum. A holder with more than one weighted candidate inside stays apart: which is meant is a real
+ * role) keeps the sum, unless its holder is a control: then it is the control's label (button "Cart" 0.95, its text 0.01). A holder with more than one weighted candidate inside stays apart: which is meant is a real
  * question. Innermost holders first, so a chain A > B > C ends in C.
  */
 function joinContent(probabilities: Record<string, number>, obs: Observation) {
@@ -161,8 +161,10 @@ function joinContent(probabilities: Record<string, number>, obs: Observation) {
     if (!weighted(outer)) continue;
     const inside = obs.elements.filter((e) => e !== outer && weighted(e) && within(e, outer));
     if (inside.length !== 1 || ACTIONABLE.has(inside[0].role)) continue;
-    probabilities[inside[0].ref] += probabilities[outer.ref];
-    delete probabilities[outer.ref];
+    // A control is what the action invokes: its content is its label. Otherwise the pointer must land on the content.
+    const [keep, drop] = ACTIONABLE.has(outer.role) ? [outer, inside[0]] : [inside[0], outer];
+    probabilities[keep.ref] += probabilities[drop.ref];
+    delete probabilities[drop.ref];
   }
 }
 

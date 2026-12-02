@@ -238,6 +238,11 @@ test("grouped: content and the one candidate holding it are one target for a poi
   assert.deepEqual(grouped({ choice: "e3", probabilities: { e3: 0.3, e4: 0.2, e5: 0.1 } }, obs, click).probabilities, {
     e5: 0.6000000000000001,
   });
+  // Content inside a control is its label: the control keeps the sum (the recording names the button, not its text).
+  const btn = parseSnapshot(`- button "Cart, 1 items" [ref=e1]:\n  - generic [ref=e2]: "1"`);
+  assert.deepEqual(grouped({ choice: "e1", probabilities: { e1: 0.95, e2: 0.01 } }, btn, click).probabilities, {
+    e1: 0.96,
+  });
   // Not for a typed value, nor when the inner one is a control, nor between two weighted pieces of content.
   assert.equal(
     grouped({ choice: "e4", probabilities: { e4: 0.4, e5: 0.2 } }, obs, { choice: "type", probabilities: {} })
