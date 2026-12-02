@@ -321,7 +321,7 @@ Decisium generates a random 22-digit ID once per CLI run, shared across scenario
 page and logs see the real value. Cassette entries store `{{decisium.runId}}` and substitute the current run's value during replay. Unlike secrets,
 the value is included in traces. Digits survive an app lowercasing, uppercasing or slugifying the name; if the page shortens or reformats the digits, cassette replay may not recognize it.
 
-When running cucumber-js directly with `--parallel`, set `DECISIUM_RUN_ID` to a fresh random ID before starting it so all
+When running cucumber-js directly with `--parallel`, set `DECISIUM_RUN_ID` to a fresh random number, digits only (`DECISIUM_RUN_ID=$(od -An -N8 -tu8 /dev/urandom | tr -d ' ')`: letters break replay when the app changes their case), before starting it so all
 workers share the same ID. Other `{{...}}` expressions are not supported.
 
 ### Out of scope
