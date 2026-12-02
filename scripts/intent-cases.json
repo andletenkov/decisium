@@ -365,5 +365,216 @@
     "nav": "none",
     "key": "none",
     "values": []
+  },
+  {
+    "text": "the \"Draft notes\" heading should not appear",
+    "kind": "assertion",
+    "values": ["Draft notes"],
+    "exact": false,
+    "role": "heading"
+  },
+  {
+    "text": "the \"Archived items\" heading should not appear in the History tab",
+    "kind": "assertion",
+    "values": ["Archived items"],
+    "exact": false,
+    "role": "heading"
+  },
+  {
+    "text": "the \"Delete\" button should not be shown",
+    "kind": "assertion",
+    "values": ["Delete"],
+    "exact": false,
+    "role": "button"
+  },
+  {
+    "text": "a \"Retry\" button should appear",
+    "kind": "assertion",
+    "values": ["Retry"],
+    "exact": false,
+    "role": "button"
+  },
+  {
+    "text": "the \"Pricing\" link should appear in the footer",
+    "kind": "assertion",
+    "values": ["Pricing"],
+    "exact": false,
+    "role": "link"
+  },
+  {
+    "text": "the \"Archived\" tab should not appear",
+    "kind": "assertion",
+    "values": ["Archived"],
+    "exact": false,
+    "role": "tab"
+  },
+  {
+    "text": "a \"Spring Sale\" row should appear in the campaigns table",
+    "kind": "assertion",
+    "values": ["Spring Sale"],
+    "exact": false,
+    "role": "row"
+  },
+  {
+    "text": "the \"Confirm deletion\" dialog should appear",
+    "kind": "assertion",
+    "values": ["Confirm deletion"],
+    "exact": false,
+    "role": "dialog"
+  },
+  {
+    "text": "the \"Advanced\" checkbox should not be shown",
+    "kind": "assertion",
+    "values": ["Advanced"],
+    "exact": false,
+    "role": "checkbox"
+  },
+  {
+    "text": "the heading \"Welcome back\" should appear",
+    "kind": "assertion",
+    "values": ["Welcome back"],
+    "exact": false,
+    "role": "heading"
+  },
+  {
+    "text": "a link to \"Documentation\" should be shown",
+    "kind": "assertion",
+    "values": ["Documentation"],
+    "exact": false,
+    "role": "link"
+  },
+  {
+    "text": "the \"Weekly\" option should not appear in the list",
+    "kind": "assertion",
+    "values": ["Weekly"],
+    "exact": false,
+    "role": "option"
+  },
+  {
+    "text": "an \"Onboarding\" menu item should appear",
+    "kind": "assertion",
+    "values": ["Onboarding"],
+    "exact": false,
+    "role": "menuitem"
+  },
+  {
+    "text": "the \"Profile\" image should be shown",
+    "kind": "assertion",
+    "values": ["Profile"],
+    "exact": false,
+    "role": "img"
+  },
+  {
+    "text": "the \"Notes\" textbox should not appear",
+    "kind": "assertion",
+    "values": ["Notes"],
+    "exact": false,
+    "role": "textbox"
+  },
+  {
+    "text": "\"Billing\" should appear as a tab",
+    "kind": "assertion",
+    "values": ["Billing"],
+    "exact": false,
+    "role": "tab"
+  },
+  {
+    "text": "no \"Draft notes\" heading should be shown in the dialog",
+    "kind": "assertion",
+    "values": ["Draft notes"],
+    "exact": false,
+    "role": "heading"
+  },
+  {
+    "text": "la cabecera \"Bienvenido\" debería aparecer",
+    "kind": "assertion",
+    "values": ["Bienvenido"],
+    "exact": false,
+    "role": "heading",
+    "lang": "es"
+  },
+  {
+    "text": "\"Saved\" should appear",
+    "kind": "assertion",
+    "values": ["Saved"],
+    "exact": false,
+    "role": "none"
+  },
+  {
+    "text": "\"Spring Sale\" should not appear in the list",
+    "kind": "assertion",
+    "values": ["Spring Sale"],
+    "exact": false,
+    "role": "none"
+  },
+  {
+    "text": "\"Spring Sale\" should not appear in the Archive tab",
+    "kind": "assertion",
+    "values": ["Draft notes"],
+    "exact": false,
+    "role": "none"
+  },
+  {
+    "text": "\"Ada Lovelace\" should appear in the results table",
+    "kind": "assertion",
+    "values": ["Ada Lovelace"],
+    "exact": false,
+    "role": "none"
+  },
+  {
+    "text": "\"Payment failed\" should be shown in the dialog",
+    "kind": "assertion",
+    "values": ["Payment failed"],
+    "exact": false,
+    "role": "none"
+  },
+  {
+    "text": "the page should say \"Welcome back\"",
+    "kind": "assertion",
+    "values": ["Welcome back"],
+    "exact": false,
+    "role": "none"
+  },
+  {
+    "text": "\"Name is too long.\" should not appear",
+    "kind": "assertion",
+    "values": ["Name is too long."],
+    "exact": false,
+    "role": "none"
+  },
+  {
+    "text": "the sidebar should show \"Inbox\"",
+    "kind": "assertion",
+    "values": ["Inbox"],
+    "exact": false,
+    "role": "none"
+  },
+  {
+    "text": "\"Draft\" should not appear in the status column",
+    "kind": "assertion",
+    "values": ["Draft"],
+    "exact": false,
+    "role": "none"
+  },
+  {
+    "text": "\"No results\" should appear in the search results",
+    "kind": "assertion",
+    "values": ["No results"],
+    "exact": false,
+    "role": "none"
+  },
+  {
+    "text": "\"Old banner\" should not appear anywhere on the page",
+    "kind": "assertion",
+    "values": ["Old banner"],
+    "exact": false,
+    "role": "none"
+  },
+  {
+    "text": "\"Heading\" should appear in the toolbar",
+    "kind": "assertion",
+    "values": ["Heading"],
+    "exact": false,
+    "role": "none"
   }
 ]

@@ -243,7 +243,7 @@ export async function runAssertion(
     // The same page as last time (a request ended, the page did not change): the same answer, Jev is not asked again.
     // --judged: code first; Jev judges, with evidence code verifies, only what code cannot decide (ADR 0001).
     if (assessed?.text !== obs.text) assessed = { text: obs.text, a: await decider.assess(said, obs, false) };
-    const expectation = { values, table, list, exact, recall };
+    const expectation = { values, table, list, exact, recall, role: intent?.role };
     let v = checkVerdict(assessed.a, obs, expectation);
     decider.read?.(v.reads ?? []);
     // A table check is matched row by row by code only: it is never judged.

@@ -24,6 +24,7 @@ interface Labels {
   values?: string[];
   exact?: boolean;
   clear?: boolean;
+  role?: string; // a check: the kind of element it names as showing its text, "none" if it names none
 }
 interface Case extends Labels {
   text: string;
@@ -40,11 +41,11 @@ const ONLY = arg("only");
 const CONCURRENCY = Number(arg("concurrency") ?? 4);
 const OUT = "runs/bench-intent";
 const CACHE = join(OUT, "cache.json");
-const FIELDS = ["attempt", "toggle", "nav", "key", "pressOnly", "clear", "values", "exact"] as const;
+const FIELDS = ["attempt", "toggle", "nav", "key", "pressOnly", "clear", "values", "exact", "role"] as const;
 
 /** A reading in the labels' terms. `attempt`: the Step's prefix (rules) or Jev's. */
-function labelsOf(r: StepReading & { attempt?: boolean }, text: string, kind: Kind): Labels {
-  if (kind === "assertion") return { values: r.values, exact: r.exact };
+function labelsOf(r: StepReading & { attempt?: boolean; role?: string }, text: string, kind: Kind): Labels {
+  if (kind === "assertion") return { values: r.values, exact: r.exact, role: r.role ?? "none" };
   return {
     attempt: stepKind({ text }) === "attempt" || !!r.attempt,
     toggle: r.toggle === undefined ? "na" : r.toggle ? "on" : "off",
@@ -84,6 +85,7 @@ function regressionCases(): Case[] {
       seen.add(`${kind}|${st.text}`);
       const labels = labelsOf(rules(st.text, kind), st.text, kind);
       delete labels.toggle; // "on" is the rules' default for every Step, not a reading: toggles only on paraphrases
+      delete labels.role; // the rules read no kind of element: labelled on paraphrases, listed below for the repo
       out.push({ text: st.text, kind, set: "regression", ...labels });
     }
   }
@@ -173,7 +175,7 @@ for (const set of ["regression", "paraphrase"] as const) {
     for (const r of scored) {
       const base = rules(r.text, r.kind);
       if (score(f, r[f], labelsOf(base, r.text, r.kind)[f]) === "ok") t.rules++;
-      const got = labelsOf(withIntent(base, r.intent), r.text, r.kind)[f];
+      const got = labelsOf({ ...withIntent(base, r.intent), role: r.intent.role }, r.text, r.kind)[f];
       if (score(f, r[f], got) === "ok") t.shipped++;
       else {
         t.shippedWrong++;
@@ -185,6 +187,15 @@ for (const set of ["regression", "paraphrase"] as const) {
   }
   lines.push("", `Shipped misses (${misses.length}):`, "", ...misses, "");
 }
+// The repo's checks have no role labels: list the ones Jev reads a kind of element in, to read through.
+const roles = results.filter((r) => r.set === "regression" && r.kind === "assertion");
+const named = roles.filter((r) => r.intent.role);
+lines.push(
+  `## role on the repo's checks (${named.length} of ${roles.length} name a kind of element)`,
+  "",
+  ...named.map((r) => `- ${r.intent.role}: "${r.text}"`),
+  "",
+);
 const fresh = results.filter((r) => r.ms > 0);
 const b = baseline();
 const p50 = pct(
@@ -210,6 +221,30 @@ lines.push(
       50,
     ),
   )} (n=${fresh.length})`,
+  ...(["assertion", "action"] as const).map((k) => {
+    const of = fresh.filter((r) => r.kind === k);
+    return `- ${k}: p50 ${(
+      pct(
+        of.map((r) => r.ms),
+        50,
+      ) / 1000
+    ).toFixed(2)} s, p90 ${(
+      pct(
+        of.map((r) => r.ms),
+        90,
+      ) / 1000
+    ).toFixed(2)} s; tokens in ~${Math.round(
+      pct(
+        of.map((r) => r.inputTokens),
+        50,
+      ),
+    )}, out ~${Math.round(
+      pct(
+        of.map((r) => r.outputTokens),
+        50,
+      ),
+    )} (n=${of.length})`;
+  }),
   `- Live Step today (${b.steps} Steps from runs/): median ${b.stepS.toFixed(2)} s; intent adds +${((100 * p50) / 1000 / b.stepS).toFixed(0)}% at p50`,
   "- Replay (`--record none`): +0, the intent is stored in the cassette",
 );

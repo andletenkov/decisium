@@ -1842,6 +1842,8 @@ test("Jev decider maps model choices back to values and element refs", async (t)
     key: "k0",
     pressOnly: "no",
     clear: "no",
+    names: "yes",
+    role: "heading",
   };
   // The real API returns every offered probability, and cannot choose a target omitted from the request.
   t.mock.method(TypeSafeClient.prototype, "systemOne", (async (
@@ -1875,7 +1877,9 @@ test("Jev decider maps model choices back to values and element refs", async (t)
     assert.equal((await jev.dialog("answer", dialog, ["Ada"])).choice, "Ada");
     assert.equal((await jev.assess("Name", obs, true)).judged, 1);
     await jev.intent("type name", false);
-    await jev.intent("check name", true);
+    assert.equal((await jev.intent('the "Draft notes" heading should not appear', true)).role, "heading");
+    selected.names = "no";
+    assert.equal((await jev.intent('"Draft notes" should not appear in the list', true)).role, undefined);
   } finally {
     if (key === undefined) delete process.env.TYPESAFE_API_KEY;
     else process.env.TYPESAFE_API_KEY = key;

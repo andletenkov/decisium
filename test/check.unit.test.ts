@@ -997,3 +997,27 @@ test("Check: a button combobox showing its selection in child elements reads tha
   assert.equal(verdict(assessment(), combobox("Dev"), expected).outcome, "ASSERTION_FAILED");
   assert.equal(verdict(assessment(), combobox("Select a team", "QA"), expected).outcome, "ASSERTION_FAILED");
 });
+
+test("Check: a presence check that names the kind of element looks at elements of that kind only", () => {
+  // `the "Draft notes" heading should not appear`: the words name a heading; a button whose name mentions draft notes
+  // is not one.
+  const page = (extra = "") =>
+    parseSnapshot(
+      `- tabpanel "History" [ref=p]:\n  - button "Export the draft notes" [ref=b]${extra ? `\n  - heading "Draft notes" [level=2] [ref=h]` : ""}`,
+    );
+  const expected = { values: ["Draft notes"], role: "heading" };
+  assert.equal(verdict(assessment(absence), page(), expected).outcome, "PASSED");
+  const added = verdict(assessment(absence), page("heading"), expected);
+  assert.equal(added.outcome, "ASSERTION_FAILED");
+  assert.match(added.reason!, /"Draft notes" is shown in a heading in the page, expected it to be absent/);
+  // In an area: only its headings count.
+  const inRuns = assessment({ ...absence, area: pick({ p: 1 }) });
+  assert.equal(verdict(inRuns, page(), expected).outcome, "PASSED");
+  assert.equal(verdict(inRuns, page("heading"), expected).outcome, "ASSERTION_FAILED");
+  // Shown: a heading must show it.
+  const shown = assessment({ kind: pick({ presence: 1 }) });
+  assert.equal(verdict(shown, page(), expected).outcome, "ASSERTION_FAILED");
+  assert.equal(verdict(shown, page("heading"), expected).outcome, "PASSED");
+  // No kind named: the text anywhere, as before.
+  assert.equal(verdict(assessment(absence), page(), { values: ["Draft notes"] }).outcome, "ASSERTION_FAILED");
+});

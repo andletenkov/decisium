@@ -55,6 +55,7 @@ Inputs take ISO values: `"2026-10-20"`, `"14:30"`. iframes and open shadow roots
 | Text on the page | `"Saved" should appear` |
 | Text in an area | `"Winter Sale" should appear in the calendar` |
 | Absence | `"Charles Babbage" should not appear in the results` |
+| An element | `the "Winter Sale" heading should appear` · `the "Delete" button should not appear` |
 | A state | `the "Schedule" button should be disabled` · `"Newsletter" should be unchecked` |
 | A tooltip | `the tooltip should say "Opens the docs"` |
 | A download | `the downloaded file name should be "contacts.csv"` |
@@ -66,7 +67,9 @@ States: disabled, enabled, checked, unchecked, expanded, collapsed, selected, pr
 (`the article should be well written`) runs only with `--judged`, as does any check code cannot read (`every row should show "English" in the Language
 column`): Jev judges it, code verifies the evidence, and it reports `JUDGED_PASSED` / `JUDGED_FAILED`.
 
-Quoted text is found as whole words, in a value or on the page: "Status: Draft" shows "Draft". A value check compares one
+Quoted text is found as whole words, in a value or on the page: "Status: Draft" shows "Draft". A check that names
+the kind of element looks only at elements of that kind: `the "Winter Sale" heading should not appear` passes beside a
+button that says "Winter Sale starts soon". A value check compares one
 quoted value; the quoted label of the element it checks (`"Email"`) is not one. It cannot tell a
 negated value ("Not Scheduled" shows "Scheduled"): quote the whole value where the app can show either. Absence, a missing table row and "exactly these
 rows" need the whole area on the screen and done loading; until then the check waits, then reports `UNVERIFIABLE`.

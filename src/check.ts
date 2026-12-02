@@ -23,6 +23,8 @@ export interface Expectation {
   list?: boolean;
   exact?: boolean;
   recall?: Pick;
+  /** The kind of element (ARIA role) the Step names as showing its text (Intent.role): presence looks at those only. */
+  role?: string;
 }
 
 // A space before closing punctuation is dropped: snapshots join text nodes with one ("cart !").
@@ -168,21 +170,33 @@ const where = (scope: Element | undefined) => (scope ? scope.line : "the page");
 /**
  * Literal containment of the quoted texts in a scope. Shown (`expected` true) needs every one; not shown is disproved
  * by any one: none may be shown, not "not all of them". A text shown proves containment at once; none shown disproves
- * it only in a complete scope.
+ * it only in a complete scope. `role`: the Step names the kind of element that shows the text (`the "Winter Sale" heading`),
+ * so only elements of that kind in the scope count, not the same words in any other text.
  */
-function contains(values: string[], scope: Element | undefined, obs: Observation, expected: boolean): Truth {
+function contains(
+  values: string[],
+  scope: Element | undefined,
+  obs: Observation,
+  expected: boolean,
+  role?: string,
+): Truth {
   const every = expected;
-  const text = scope ? scope.text : obs.pageText;
-  const shown = values.filter((v) => containsValue(text, v));
+  const texts = role
+    ? [...new Set([...obs.readable, ...obs.areas])]
+        .filter((e) => e.role === role && !e.offPage && (!scope || within(e, scope)))
+        .map((e) => e.text)
+    : [scope ? scope.text : obs.pageText];
+  const shown = values.filter((v) => texts.some((t) => containsValue(t, v)));
   const quoted = values.map((v) => `"${v}"`).join(every ? " and " : " or ");
+  const at = `${role ? `a ${role} in ` : ""}${where(scope)}`;
   if (every ? shown.length === values.length : shown.length > 0)
     return {
       holds: true,
-      fails: `${quoted} is shown in ${where(scope)}${expected ? "" : ", expected it to be absent"}`,
+      fails: `${quoted} is shown in ${at}${expected ? "" : ", expected it to be absent"}`,
     };
   const loading = incomplete(scope, obs);
-  if (loading) return { unknown: "PENDING", reason: `${quoted} is not shown in ${where(scope)}, but ${loading}` };
-  return { holds: false, fails: `${quoted} is not shown in ${where(scope)}` };
+  if (loading) return { unknown: "PENDING", reason: `${quoted} is not shown in ${at}, but ${loading}` };
+  return { holds: false, fails: `${quoted} is not shown in ${at}` };
 }
 
 /**
@@ -246,6 +260,7 @@ function evaluate(
   obs: Observation,
   values: string[],
   log: (line: string) => void,
+  role?: string,
 ): Reading {
   if (kind === "fuzzy")
     return {
@@ -270,7 +285,7 @@ function evaluate(
     // the "Cart" list`, `the "Message" textbox should not contain "Bye"`).
     return inAreas(a, obs, log, "area", (scope) =>
       meets(
-        contains(expectedOf(values, scope ? scope.name : subject && labelOf(subject)), scope, obs, expected),
+        contains(expectedOf(values, scope ? scope.name : subject && labelOf(subject)), scope, obs, expected, role),
         expected,
       ),
     );
@@ -650,7 +665,7 @@ export function verdict(a: Assessment, obs: Observation, expectation: Expectatio
 function check(
   a: Assessment,
   obs: Observation,
-  { values, table, list = false, exact = false }: Expectation,
+  { values, table, list = false, exact = false, role }: Expectation,
   log: (line: string) => void,
 ): Reading {
   // Gate on the result, not the label: evaluate every plausible kind (most likely first, until they
@@ -678,7 +693,7 @@ function check(
     };
   const all = kinds.map((kind) => ({
     kind,
-    ...(kind === "rows" ? matchRows(a, obs, table!, exact, log) : evaluate(kind, negated, a, obs, values, log)),
+    ...(kind === "rows" ? matchRows(a, obs, table!, exact, log) : evaluate(kind, negated, a, obs, values, log, role)),
   }));
   const applicable = all.filter((r) => !r.inapplicable);
   const reads = [...new Set(all.flatMap((r) => r.reads ?? []))];

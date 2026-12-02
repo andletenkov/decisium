@@ -238,6 +238,8 @@ export interface Intent {
   value?: string; // a value the Step gives without quotes
   clear?: boolean; // the Step empties a field ("" becomes a value to type)
   exact?: boolean;
+  /** A check names the kind of element that shows its text (`the "Winter Sale" heading`): its ARIA role. */
+  role?: string;
 }
 
 /** The Scenario's Step lines (labels, Background included) and which one is running. */

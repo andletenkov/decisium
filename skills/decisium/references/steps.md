@@ -212,6 +212,7 @@ Scheduled" shows "Scheduled", so quote the whole value where the app can show ei
 | `"Saved" should appear` | The text anywhere on the page. |
 | `the article should say "born 10 December 1815"` | The text anywhere in the subject. |
 | `"Charles Babbage" should not appear in the results` | Absence. |
+| `the "Winter Sale" heading should not appear` | Absence of an element of that kind: a button that says "Winter Sale starts soon" does not count. |
 
 Presence finds the text literally: `"Scheduled" should appear` passes on "Not Scheduled".
 

@@ -490,3 +490,26 @@ test("runAssertion --judged: a table check is matched by code only, never judged
   assert.equal(m.asked.judged, false);
   assert.notEqual(r.outcome, "JUDGED_PASSED");
 });
+
+test("executeStep: a check that names the kind of element ignores the same words in other elements", async () => {
+  const step = `the "Draft notes" heading should not appear`;
+  const page = (heading: boolean) =>
+    parseSnapshot(
+      `- button "Export the draft notes" [ref=b]${heading ? `\n- heading "Draft notes" [level=2] [ref=h]` : ""}`,
+    );
+  const live: Decider = {
+    ...noJev,
+    intent: async () => ({ role: "heading" }),
+    assess: async () => ({
+      kind: sure("presence"),
+      negated: sure("yes"),
+      subject: sure("none"),
+      area: sure("page"),
+      state: sure("enabled"),
+    }),
+  };
+  const run = (heading: boolean) =>
+    execute(step, "assertion", screens(page(heading)), live, new Cassette(tmp(), "m", "new"));
+  assert.equal((await run(false)).outcome, "PASSED");
+  assert.equal((await run(true)).outcome, "ASSERTION_FAILED");
+});
