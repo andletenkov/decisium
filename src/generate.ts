@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-/** A short, random 96-bit identifier, safe for names and URLs. */
+/** A random 72-bit identifier as 22 decimal digits, safe for names and URLs. */
 // Digits only: an app that lowercases, uppercases or slugifies a typed name keeps the ID as is, so the cassette's
 // exact templating still finds it.
 export const newRunId = () =>
