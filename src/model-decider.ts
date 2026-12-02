@@ -12,6 +12,7 @@ import {
   AREA_MISSING,
   AREA_PAGE,
   ASSERTION_KINDS,
+  ELEMENT_ROLES,
   NEGATED,
   SCOPED,
   capabilities,
@@ -442,6 +443,33 @@ export class ModelDecider implements Decider {
       out.clear = yes(a.clear);
     }
     return Object.fromEntries(Object.entries(out).filter(([, x]) => x !== undefined)) as Intent;
+  }
+
+  /**
+   * One request, no page: whether the check names the kind of element that shows its text, and which. Two questions, as
+   * for keys: one choice over "none" + every role spreads "none" thin. Folded into one answer: "none" carries "no".
+   */
+  async role(step: string): Promise<Pick> {
+    const a = (
+      await this.#ask({
+        state: { check: step },
+        questions: {
+          names: choice(
+            'Read only the words of `check` outside its quotes: do they name the kind of element that shows the text (e.g. the "Winter Sale" heading, the "Save" button), not only a place to look in?',
+            YES_NO,
+          ),
+          role: choice(
+            "Which kind of element does `check` say shows the text (its ARIA role)?",
+            Object.fromEntries(ELEMENT_ROLES.map((r) => [r, `A ${r}.`])),
+          ),
+        },
+      })
+    ).answers;
+    const yesP = a.names.probabilities.yes ?? 0;
+    const probabilities: Record<string, number> = { none: 1 - yesP };
+    for (const [r, p] of Object.entries(a.role.probabilities)) probabilities[r] = p * yesP;
+    const top = Object.entries(probabilities).sort((x, y) => y[1] - x[1])[0][0];
+    return { choice: top, probabilities };
   }
 
   async assess(step: string, obs: Observation, judged: boolean): Promise<Assessment> {

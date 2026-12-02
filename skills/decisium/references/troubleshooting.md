@@ -41,7 +41,7 @@ expression or profile filtered them out, or `file.feature:<line>` points at no s
 | `NETWORK_ERROR` | The Step was blocked, and Jev tied it to a request that got no response. | Check the app and its API are reachable from the test machine. |
 | `ACTION_FAILED` | The action ran but did not take effect (e.g. a field rejected the value). | Check the value's format; for dates use ISO. |
 | `STEP_TIMEOUT` | The Step did not finish in its allowed actions. | Split it into smaller tasks, or raise `maxTurns` for a long flow. |
-| `UI_CHANGED` | A replayed Step no longer matches the page. | If the change is intended, re-record with `--record new`. |
+| `UI_CHANGED` | A replayed Step no longer matches the page, and no model key was given; or, with a key, the quoted row or card a recorded action acted in is gone. | No key: provide one (the Step heals) or rerun with `--record new`. A gone row or card: inspect the UI; if the change is intended, `--record all`. |
 | `PAGE_TOO_LARGE` | The page is over the model's size limit. | Test a narrower page or state. |
 | marginal pass | Passed, but the model was barely sure. | Make the Step more specific; do not lower `confidence.answer`. |
 | check fails on a slow page | The expected state came after the check gave up. | Raise `checkTimeout` (and `actionTimeout` if actions finish too early). |

@@ -240,6 +240,19 @@ export interface Intent {
   exact?: boolean;
 }
 
+/**
+ * The kinds of element a check can name as showing its text (`the "Winter Sale" heading`): the WAI-ARIA 1.2 roles, as
+ * snapshots name them. Not `generic`, `none` or `presentation`, which no Step names.
+ */
+export const ELEMENT_ROLES = (
+  "alert alertdialog application article banner blockquote button caption cell checkbox code columnheader combobox " +
+  "complementary contentinfo definition deletion dialog document emphasis feed figure form grid gridcell group heading " +
+  "img insertion link list listbox listitem log main marquee math menu menubar menuitem menuitemcheckbox " +
+  "menuitemradio meter navigation note option paragraph progressbar radio radiogroup region row rowgroup rowheader " +
+  "scrollbar search searchbox separator slider spinbutton status strong subscript superscript switch tab table " +
+  "tablist tabpanel term textbox time timer toolbar tooltip tree treegrid treeitem"
+).split(" ");
+
 /** The Scenario's Step lines (labels, Background included) and which one is running. */
 export interface ScenarioLines {
   lines: string[];
@@ -296,6 +309,11 @@ export interface Decider {
   hasRecordedRecall?: boolean;
   /** Memory: which value from an earlier Step (`earlier`: value -> Step it came from) the check refers to, or "none". */
   recall(step: string, earlier: Record<string, string>): Promise<Pick>;
+  /**
+   * The Step's wording (no page): the kind of element (an ELEMENT_ROLES role) a presence check names as showing its
+   * text, or "none". Asked once per presence check that quotes a value (check.ts kindMatters).
+   */
+  role?(step: string): Promise<Pick>;
   /** The open browser dialog (`obs.dialog`): "accept", "dismiss", or for a prompt one of the Step's quoted values. */
   dialog(step: string, obs: Observation, answers: string[]): Promise<Pick>;
   /** The Step's wording (no page): asked once per Step; absent in fakes means the wording rules alone. */

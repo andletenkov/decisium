@@ -233,7 +233,7 @@ test("replay-only without a key cannot ask again: a stale recording fails and sa
     new Cassette(path, "m", "none", undefined, false),
   );
   assert.equal(r.outcome, "UI_CHANGED");
-  assert.match(r.reason!, /re-record with --record all/);
+  assert.match(r.reason!, /re-record with --record new, or provide a model key/);
   assert.deepEqual(live.calls, []);
 });
 
@@ -344,4 +344,39 @@ test("a recording holds only the answers its verdict read: a state check replays
   const again = await check(step, runtime(kbList(25)), live.live, new Cassette(path, "m", "none", undefined, false));
   assert.equal(again.outcome, "PASSED", again.reason ?? "");
   assert.deepEqual(live.calls, []);
+});
+
+test("a recorded check whose element count or tab label changed heals live and proposes a repair", async () => {
+  // Identical messages: the recording finds one by position among a count that changed. A tab: its name carries a count.
+  const messages = (n: number) =>
+    ["- main [ref=m]:", ...Array.from({ length: n }, (_, i) => `  - generic [ref=g${i}]: Name is too long.`)].join(
+      "\n",
+    );
+  const tabs = (n: number) => `- tablist "Sections" [ref=t]:\n  - tab "Files ${n}" [selected] [ref=s]`;
+  const cases: [string, (n: number) => string, Partial<Assessment> | ((obs: Observation) => Partial<Assessment>)][] = [
+    [
+      `the hint should say "Name is too long."`,
+      messages,
+      (obs) => ({ kind: sure("value"), subject: sure(obs.readable.find((e) => e.role === "generic")!.ref) }),
+    ],
+    [`the "Files" tab should be selected`, tabs, { kind: sure("state"), subject: sure("s"), state: sure("selected") }],
+  ];
+  for (const [text, page, answer] of cases) {
+    const path = tmp();
+    const read = (obs: Observation) => (typeof answer === "function" ? answer(obs) : answer);
+    assert.equal(
+      (await check(text, runtime(page(3)), jev(read).live, new Cassette(path, "m", "new"))).outcome,
+      "PASSED",
+    );
+    const recorded = readFileSync(path, "utf8");
+    const live = jev(read);
+    const healed = new Cassette(path, "m", "new");
+    const r = await check(text, runtime(page(2)), live.live, healed);
+    assert.equal(r.outcome, "PASSED", `${text}: ${r.reason}`);
+    assert.equal(r.cassette, "healed", text);
+    assert.deepEqual(live.calls, ["assess"], text);
+    assert.equal(healed.repairs, 1, text);
+    assert.ok(existsSync(repairsOf(path)), text);
+    assert.equal(readFileSync(path, "utf8"), recorded, `${text}: the recording waits for approval`);
+  }
 });

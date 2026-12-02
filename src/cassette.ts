@@ -87,6 +87,8 @@ interface Entry {
   turns?: Turn[];
   check?: Check;
   recall?: Answer;
+  /** Decider.role, when it was asked. */
+  role?: Answer;
   pinned?: { turn: number; candidate: number; resolution: Resolution; original: Answer }[];
   intent?: Intent; // already gated (jev.ts); absent in cassettes recorded before issue #31: read by the rules alone
 }
@@ -546,7 +548,9 @@ export class Cassette {
 
   /**
    * The Decider for one Step: replays its recorded resolutions while each still matches exactly one element, else
-   * (from the first that does not) can ask `live` for a replacement. Recorded check elements must resolve as recorded.
+   * (from the first that does not) can ask `live` for a replacement. A check is replaced only when its recorded elements
+   * name none now, never after its comparison: a recorded subject that resolves keeps its verdict (issue #139), and one
+   * that does not is resolved as a run without the cassette would.
    * Call `done` when the Step ends.
    */
   step(
@@ -612,19 +616,6 @@ export class Cassette {
         return undefined;
       }
     };
-
-    // Replay cannot replace any part of a recorded check's meaning.
-    const replayCheck = <T>(get: (e: Entry) => T): T | undefined =>
-      replay((e) => {
-        try {
-          return get(e);
-        } catch (err) {
-          if (typeof err !== "string" && !(err instanceof NotOnPage)) throw err;
-          const why = typeof err === "string" ? err : err.why;
-          const changed = new UiChanged(`the recorded check no longer resolves: ${why}; re-record with --record all`);
-          throw err instanceof NotOnPage && this.mode === "none" ? new NotYet(changed) : changed;
-        }
-      });
 
     /** Actions the answer's top target can do now (none known: undefined); the runner reads only these. */
     const can = (a: TurnAnswer, obs: Observation, keys: string[]) => {
@@ -788,7 +779,7 @@ export class Cassette {
           broken ??= "judged";
           return live.assess(step, obs, judged);
         }
-        const r = replayCheck((e): Assessment => {
+        const r = replay((e): Assessment => {
           if (!e.check) throw "no recorded check";
           if (!e.check.negated) throw "the check was recorded before negation was its own answer (issue #81)";
           return {
@@ -825,7 +816,7 @@ export class Cassette {
       },
       hasRecordedRecall: !!old?.recall,
       recall: async (step, earlier) => {
-        const r = replayCheck((e) => {
+        const r = replay((e) => {
           if (!e.recall) {
             if (e.check) return UNREAD;
             throw "no recorded recall";
@@ -838,6 +829,20 @@ export class Cassette {
         now.recall = store(a);
         return a;
       },
+      ...(live.role && {
+        role: async (step: string) => {
+          // Recorded before the question, or not asked then (the text was not shown): replay-only reads the check by
+          // its text alone, as recorded; Jev, if it can be asked, answers it.
+          if (old && !broken && !old.role && replayOnly) return UNREAD;
+          const r = replay((e) => {
+            if (!e.role) throw "the kind of element the check names was not recorded";
+            return loadRecorded(e.role);
+          });
+          const a = r ?? (await live.role!(step));
+          now.role = store(a);
+          return a;
+        },
+      }),
       read: (answers) => {
         for (const a of answers) read.add(a);
       },
@@ -865,7 +870,10 @@ export class Cassette {
         const entry = mapEntry(now, (value) => templateValue(value, generated));
         if (saved) {
           // A repair replaces the recording only once a person approves it (decisium approve).
-          if (JSON.stringify([entry.turns, entry.check]) !== JSON.stringify([saved.turns, saved.check])) {
+          if (
+            JSON.stringify([entry.turns, entry.check, entry.role]) !==
+            JSON.stringify([saved.turns, saved.check, saved.role])
+          ) {
             this.#staged[key] = { reason: broken ?? "resolved again", was: saved, proposed: entry };
             log(`  (cassette: repair proposed in ${repairsOf(this.path)} if the scenario passes)`);
           }

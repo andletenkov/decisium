@@ -230,29 +230,33 @@ test("executeStep: a replayed comparison fails on Alpha without asking Jev to pi
   assert.equal(result.cassette, "replayed");
   assert.equal(asked, 0);
 
+  // Alpha is gone: its recorded subject names no element, so the check is resolved again as a run without the cassette
+  // would; Jev finds no Alpha, and nothing passes on Beta.
   const missing = parseSnapshot(`- paragraph [ref=e1]: Complete`);
   for (const mode of ["new", "none"] as const) {
+    asked = 0;
     const outcome = await execute(
       step,
       "assertion",
       screens(missing),
-      live,
+      { ...noJev, assess: async () => (asked++, assesses("none")) },
       new Cassette(path, "m", mode, undefined, true),
     );
-    assert.equal(outcome.outcome, "UI_CHANGED");
-    assert.equal(asked, 0);
-    const transient = await execute(
-      step,
-      "assertion",
-      screens(missing, records("Complete", "Open")),
-      noJev,
-      new Cassette(path, "m", mode, undefined, true),
-    );
-    assert.equal(transient.outcome, mode === "none" ? "PASSED" : "UI_CHANGED");
+    assert.equal(outcome.outcome, "UNVERIFIABLE"); // no subject: nothing to compare, never a pass
+    assert.equal(asked, 1);
   }
+  // Replay waits for a recorded subject of a loading page before it asks Jev.
+  const transient = await execute(
+    step,
+    "assertion",
+    screens(missing, records("Complete", "Open")),
+    noJev,
+    new Cassette(path, "m", "none", undefined, true),
+  );
+  assert.equal(transient.outcome, "PASSED");
 });
 
-test("executeStep: replay cannot replace a missing recalled expectation", async () => {
+test("executeStep: a recalled expectation missing from the scenario is resolved again, never replayed", async () => {
   const path = tmp();
   const rec = new Cassette(path, "m", "new");
   const text = "the saved name should appear";
@@ -282,9 +286,14 @@ test("executeStep: replay cannot replace a missing recalled expectation", async 
   rec.save();
   const changedMemory: Record<string, string>[] = [{ Beta: "the earlier Step" }, {}];
   for (const earlier of changedMemory) {
-    const result = await check(earlier, new Cassette(path, "m", "new"), noJev);
+    const result = await check(earlier, new Cassette(path, "m", "none"), noJev);
     assert.equal(result.outcome, "UI_CHANGED");
     assert.match(result.reason ?? "", /recorded earlier value "Alpha"/);
+    // With a key it is recalled again, as a run without the cassette would.
+    let recalled = 0;
+    const again = { ...live, recall: async () => (recalled++, sure(Object.keys(earlier)[0] ?? "none")) };
+    await check(earlier, new Cassette(path, "m", "new"), again);
+    assert.equal(recalled, 1);
   }
 });
 
@@ -369,7 +378,7 @@ test("runAssertion: replay applies the same evidence rules to the recorded resol
   }
 });
 
-test("cassette: a check recorded before negation was its own answer is re-recorded, not replayed", async () => {
+test("cassette: a check recorded before negation was its own answer is resolved again, not replayed", async () => {
   const path = tmp();
   const ready = list("Autumn Sale");
   const rec = new Cassette(path, "m", "new");
@@ -387,10 +396,10 @@ test("cassette: a check recorded before negation was its own answer is re-record
     run(screens(ready), new Cassette(path, "m", "none").step("S: x", noJev)),
     (err) => err instanceof UiChanged && /recorded before negation was its own answer/.test(err.reason),
   );
-  await assert.rejects(
-    run(screens(ready), new Cassette(path, "m", "new").step("S: x", noJev)),
-    (err) => err instanceof UiChanged && /re-record with --record all/.test(err.reason),
-  );
+  // With a key it is resolved again, as a new check is.
+  const healed = new Cassette(path, "m", "new").step("S: x", model());
+  assert.deepEqual(await run(screens(ready), healed), live);
+  assert.equal(healed.done(true), "healed");
   const replacement = new Cassette(path, "m", "all").step("S: x", model());
   assert.deepEqual(await run(screens(ready), replacement), live);
   assert.equal(replacement.done(true), "recorded");
@@ -480,4 +489,60 @@ test("runAssertion --judged: a table check is matched by code only, never judged
   const r = await runAssertion("the list should show", screens(loading), m, () => {}, true, {}, table);
   assert.equal(m.asked.judged, false);
   assert.notEqual(r.outcome, "JUDGED_PASSED");
+});
+
+test("executeStep: a check that names the kind of element ignores the same words in other elements", async () => {
+  const step = `the "Draft notes" heading should not appear`;
+  const page = (button: boolean, heading: boolean) =>
+    parseSnapshot(
+      [
+        `- paragraph [ref=p]: Notes`,
+        button ? `- button "Export the draft notes" [ref=b]` : "",
+        heading ? `- heading "Draft notes" [level=2] [ref=h]` : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    );
+  let asked = 0;
+  const live: Decider = {
+    ...noJev,
+    role: async () => (asked++, sure("heading")),
+    assess: async () => ({
+      kind: sure("presence"),
+      negated: sure("yes"),
+      subject: sure("none"),
+      area: sure("page"),
+      state: sure("enabled"),
+    }),
+  };
+  const path = tmp();
+  const run = async (button: boolean, heading: boolean, mode: "new" | "none" = "new", canAsk = mode !== "none") => {
+    const cassette = new Cassette(path, "m", mode, undefined, canAsk);
+    const r = await execute(step, "assertion", screens(page(button, heading)), live, cassette);
+    cassette.save(r.outcome === "PASSED");
+    return r;
+  };
+  // Recorded where the text is shown nowhere: still asked, so the recording holds what a later replay needs.
+  const recorded = await run(false, false);
+  assert.deepEqual([recorded.outcome, recorded.cassette, asked], ["PASSED", "recorded", 1]);
+  // Replayed without Jev once a button shows the words: the button does not count; a heading does.
+  assert.deepEqual(
+    [(await run(true, false, "none")).outcome, (await run(true, true, "none")).outcome, asked],
+    ["PASSED", "ASSERTION_FAILED", 1],
+  );
+  // Recorded before the question: replay-only reads the text alone, as recorded; with a key (replay or --record new)
+  // it is asked, and the Step heals.
+  const file = JSON.parse(readFileSync(path, "utf8"));
+  for (const e of Object.values(file.entries) as { role?: unknown }[]) delete e.role;
+  writeFileSync(path, JSON.stringify(file));
+  assert.equal((await run(true, false, "none")).outcome, "ASSERTION_FAILED");
+  assert.equal(asked, 1);
+  for (const [mode, canAsk] of [
+    ["none", true],
+    ["new", true],
+  ] as const) {
+    const healed = await run(true, false, mode, canAsk);
+    assert.deepEqual([healed.outcome, healed.cassette], ["PASSED", "healed"], mode);
+  }
+  assert.equal(asked, 3);
 });

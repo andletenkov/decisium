@@ -1,0 +1,1168 @@
+[
+  {
+    "text": "the \"Draft notes\" heading should not appear",
+    "role": "heading",
+    "set": "paraphrase"
+  },
+  {
+    "text": "the \"Archived items\" heading should not appear in the History tab",
+    "role": "heading",
+    "set": "paraphrase"
+  },
+  {
+    "text": "the \"Delete\" button should not be shown",
+    "role": "button",
+    "set": "paraphrase"
+  },
+  {
+    "text": "a \"Retry\" button should appear",
+    "role": "button",
+    "set": "paraphrase"
+  },
+  {
+    "text": "the \"Pricing\" link should appear in the footer",
+    "role": "link",
+    "set": "paraphrase"
+  },
+  {
+    "text": "the \"Archived\" tab should not appear",
+    "role": "tab",
+    "set": "paraphrase"
+  },
+  {
+    "text": "a \"Spring Sale\" row should appear in the campaigns table",
+    "role": "row",
+    "set": "paraphrase"
+  },
+  {
+    "text": "the \"Confirm deletion\" dialog should appear",
+    "role": "dialog",
+    "set": "paraphrase"
+  },
+  {
+    "text": "the \"Advanced\" checkbox should not be shown",
+    "role": "checkbox",
+    "set": "paraphrase"
+  },
+  {
+    "text": "the heading \"Welcome back\" should appear",
+    "role": "heading",
+    "set": "paraphrase"
+  },
+  {
+    "text": "a link to \"Documentation\" should be shown",
+    "role": "link",
+    "set": "paraphrase"
+  },
+  {
+    "text": "the \"Weekly\" option should not appear in the list",
+    "role": "option",
+    "set": "paraphrase"
+  },
+  {
+    "text": "an \"Onboarding\" menu item should appear",
+    "role": "menuitem",
+    "set": "paraphrase"
+  },
+  {
+    "text": "the \"Profile\" image should be shown",
+    "role": "img",
+    "set": "paraphrase"
+  },
+  {
+    "text": "the \"Notes\" textbox should not appear",
+    "role": "textbox",
+    "set": "paraphrase"
+  },
+  {
+    "text": "\"Billing\" should appear as a tab",
+    "role": "tab",
+    "set": "paraphrase"
+  },
+  {
+    "text": "no \"Draft notes\" heading should be shown in the dialog",
+    "role": "heading",
+    "set": "paraphrase"
+  },
+  {
+    "text": "la cabecera \"Bienvenido\" debería aparecer",
+    "role": "heading",
+    "lang": "es",
+    "set": "paraphrase"
+  },
+  {
+    "text": "\"Saved\" should appear",
+    "role": "none",
+    "set": "paraphrase"
+  },
+  {
+    "text": "\"Spring Sale\" should not appear in the list",
+    "role": "none",
+    "set": "paraphrase"
+  },
+  {
+    "text": "\"Spring Sale\" should not appear in the Archive tab",
+    "role": "none",
+    "set": "paraphrase"
+  },
+  {
+    "text": "\"Ada Lovelace\" should appear in the results table",
+    "role": "none",
+    "set": "paraphrase"
+  },
+  {
+    "text": "\"Payment failed\" should be shown in the dialog",
+    "role": "none",
+    "set": "paraphrase"
+  },
+  {
+    "text": "the page should say \"Welcome back\"",
+    "role": "none",
+    "set": "paraphrase"
+  },
+  {
+    "text": "\"Name is too long.\" should not appear",
+    "role": "none",
+    "set": "paraphrase"
+  },
+  {
+    "text": "the sidebar should show \"Inbox\"",
+    "role": "none",
+    "set": "paraphrase"
+  },
+  {
+    "text": "\"Draft\" should not appear in the status column",
+    "role": "none",
+    "set": "paraphrase"
+  },
+  {
+    "text": "\"No results\" should appear in the search results",
+    "role": "none",
+    "set": "paraphrase"
+  },
+  {
+    "text": "\"Old banner\" should not appear anywhere on the page",
+    "role": "none",
+    "set": "paraphrase"
+  },
+  {
+    "text": "\"Heading\" should appear in the toolbar",
+    "role": "none",
+    "set": "paraphrase"
+  },
+  {
+    "text": "the page heading should be \"Releases\"",
+    "role": "heading",
+    "set": "repo"
+  },
+  {
+    "text": "a release marked \"Latest\" should be shown",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the \"Issues\" tab should be selected",
+    "role": "tab",
+    "set": "repo"
+  },
+  {
+    "text": "\"screenshot\" should appear in the issue list",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the file content should contain \"playwright-internal\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the \"Raw\" link should be enabled",
+    "role": "link",
+    "set": "repo"
+  },
+  {
+    "text": "the repository name \"playwright\" should be shown",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the data size should be \"100 Rows, 22 Cols\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the theme should be \"Alpine\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the first row's selection checkbox should be checked",
+    "role": "checkbox",
+    "set": "repo"
+  },
+  {
+    "text": "\"ada@example.com\" should appear in the table",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"alden@example.com\" should appear in the table",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"cierra@example.com\" should not appear in the table",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"kierra@example.com\" should not appear in the table",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the dialog should say \"Thanks for submitting the form\"",
+    "role": "dialog",
+    "set": "repo"
+  },
+  {
+    "text": "\"Ada Lovelace\" should appear in the dialog",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the URL should contain \"/newest\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the URL should contain \"p=2\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the URL should contain \"item?id=\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the URL should contain \"user?id=\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"karma:\" should appear",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the \"Browser compatibility\" heading should be shown",
+    "role": "heading",
+    "set": "repo"
+  },
+  {
+    "text": "the \"Dark\" option should be selected",
+    "role": "option",
+    "set": "repo"
+  },
+  {
+    "text": "the page heading should be \"Window: fetch() method\"",
+    "role": "heading",
+    "set": "repo"
+  },
+  {
+    "text": "\"Release history\" should appear as a heading",
+    "role": "heading",
+    "set": "repo"
+  },
+  {
+    "text": "\"Source Distribution\" should appear",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the page heading should contain \"httpx\"",
+    "role": "heading",
+    "set": "repo"
+  },
+  {
+    "text": "the \"Delivered\" tab should be selected",
+    "role": "tab",
+    "set": "repo"
+  },
+  {
+    "text": "\"No Customers found\" should appear",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the name field should be \"Animals\"",
+    "role": "textbox",
+    "set": "repo"
+  },
+  {
+    "text": "the \"Toggle light/dark mode\" button should be shown",
+    "role": "button",
+    "set": "repo"
+  },
+  {
+    "text": "\"Claw Hammer\" should appear in the product list",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Combination Pliers\" should not appear in the product list",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the sort should be \"Price (High - Low)\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Long Nose Pliers\" should appear in the product list",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Claw Hammer\" should not appear in the product list",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the cart should show \"1\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the \"Toggle Biography subsection\" button should be collapsed",
+    "role": "button",
+    "set": "repo"
+  },
+  {
+    "text": "the \"Publications\" heading should be shown",
+    "role": "heading",
+    "set": "repo"
+  },
+  {
+    "text": "the page heading should be \"Ada Lovelace\"",
+    "role": "heading",
+    "set": "repo"
+  },
+  {
+    "text": "the URL should contain \"de.wikipedia.org\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the page heading should be \"Charles Babbage\"",
+    "role": "heading",
+    "set": "repo"
+  },
+  {
+    "text": "sollte der Fehler \"Sorry, this user has been locked out.\" lauten",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "sollte der erste Produktpreis \"$7.99\" sein",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "sollte das Warenkorb-Symbol \"2\" anzeigen",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "sollte der Fehler \"First Name is required\" lauten",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "sollte die Zwischensumme \"$29.99\" sein",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "sollte ich \"Thank you for your order!\" sehen",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "el precio del primer producto debería ser \"$7.99\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "el icono del carrito debería mostrar \"2\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "el total de artículos debería ser \"$29.99\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "debería ver \"Thank you for your order!\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the first product price should be \"$7.99\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the cart badge should show \"2\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the item total should be \"$29.99\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the confirmation should say \"Thank you for your order!\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "checkbox 1 should be checked",
+    "role": "checkbox",
+    "set": "repo"
+  },
+  {
+    "text": "checkbox 2 should be unchecked",
+    "role": "checkbox",
+    "set": "repo"
+  },
+  {
+    "text": "the dropdown should be \"Option 2\"",
+    "role": "combobox",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Hello World!\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the message should say \"Your password is invalid!\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the message should say \"You logged into a secure area!\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the first row of the first table should show \"Bach\"",
+    "role": "row",
+    "set": "repo"
+  },
+  {
+    "text": "the result should say \"You clicked: Cancel\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the counter should say \"2 items left\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Write report\" should be checked",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Buy milk\" should not appear in the todo list",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Call mom\" should appear in the todo list",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Call mom\" should not appear in the todo list",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the activation period should be \"2 weeks\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the \"Schedule\" button should be disabled",
+    "role": "button",
+    "set": "repo"
+  },
+  {
+    "text": "\"Winter Sale\" should appear in the calendar",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Spring Sale\" should not appear in the campaign list",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the copied text should be \"https://example.com/invite/7f3a\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Groceries\" should not appear in the notes list",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Ideas\" should still appear in the notes list",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the alert should say \"Settings saved\"",
+    "role": "alert",
+    "set": "repo"
+  },
+  {
+    "text": "the list heading should be \"Errands\"",
+    "role": "heading",
+    "set": "repo"
+  },
+  {
+    "text": "the page heading should be \"Search\"",
+    "role": "heading",
+    "set": "repo"
+  },
+  {
+    "text": "the downloaded file name should be \"contacts.csv\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the downloaded file should contain \"Ada Lovelace,engineer\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the Start date should be \"2026-10-20\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the Start time should be \"14:30\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the Appointment should be \"2026-10-20T14:30\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the Email field should be \"ada@example.com\"",
+    "role": "textbox",
+    "set": "repo"
+  },
+  {
+    "text": "the Like button should be pressed",
+    "role": "button",
+    "set": "repo"
+  },
+  {
+    "text": "\"1 like\" should be shown",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Fix bug\" should appear in the Done list",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Fix bug\" should not appear in the To do list",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the tooltip should say \"Opens the docs\"",
+    "role": "tooltip",
+    "set": "repo"
+  },
+  {
+    "text": "the Save button's tooltip should be \"Save your work\"",
+    "role": "tooltip",
+    "set": "repo"
+  },
+  {
+    "text": "\"Close it with Escape.\" should appear",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Close it with Escape.\" should not appear",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Go to settings\" should appear in the command palette",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Banana\" should be selected",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Apple\" should be unselected",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the article heading should be \"Ada Lovelace\"",
+    "role": "heading",
+    "set": "repo"
+  },
+  {
+    "text": "the article should say \"born 10 December 1815\"",
+    "role": "article",
+    "set": "repo"
+  },
+  {
+    "text": "\"Ada (programming language)\" should appear in the results",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Charles Babbage\" should not appear in the results",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Newsletter\" should be unchecked",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Weekly digest\" should be unchecked",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Weekly digest\" should be checked",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the heading should be \"Keys\"",
+    "role": "heading",
+    "set": "repo"
+  },
+  {
+    "text": "the heading should be \"Navigation\"",
+    "role": "heading",
+    "set": "repo"
+  },
+  {
+    "text": "the heading should be \"Contacts\"",
+    "role": "heading",
+    "set": "repo"
+  },
+  {
+    "text": "\"Message 15\" should appear in the Inbox",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Chat line 5\" should appear in the Chat",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the terms checkbox should be checked",
+    "role": "checkbox",
+    "set": "repo"
+  },
+  {
+    "text": "the Dark mode switch should not be checked",
+    "role": "switch",
+    "set": "repo"
+  },
+  {
+    "text": "the Express radio should be checked",
+    "role": "radio",
+    "set": "repo"
+  },
+  {
+    "text": "the newsletter checkbox should be checked",
+    "role": "checkbox",
+    "set": "repo"
+  },
+  {
+    "text": "the Viewport should be \"390x844\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the Locale should be \"de-DE\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Mocked Sale\" should be shown",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Autumn Sale\" should be shown",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the CPU of Chrome should be \"7.4%\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the Number field should be \"42\"",
+    "role": "textbox",
+    "set": "repo"
+  },
+  {
+    "text": "the Number field should be \"7\"",
+    "role": "textbox",
+    "set": "repo"
+  },
+  {
+    "text": "the name should not be \"Manul\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the Edit Field should be disabled",
+    "role": "textbox",
+    "set": "repo"
+  },
+  {
+    "text": "the Edit Field should not be \"hello\"",
+    "role": "textbox",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Value changed to: hello\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"drag ended without drop\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should not see \"locked accepted\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"moved card1 to done\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"pointer drop ok\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the price should be \"$24.50\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the total should be \"42 items\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the shipping should be \"Free\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the order should be \"1234\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the weight should be \"2 kg\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the product name should be \"Manul Plush\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the order total should be \"$61.20\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the ETA should be \"Tuesday\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the summary line should be \"Subtotal: $55.00\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"host clicked\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the email should be \"ada@example.com\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Subscribe to news\" should be checked",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Saved ada@example.com news=true plan=Pro\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"inner clicked\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Deep button\" should be visible",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"cross clicked\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Host page\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Cross origin text\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Card not checked\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the card number should be \"4242 4242\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Card checked: 4242 4242\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"paid with 4242 4242\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"help opened\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"clicked\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"double-clicked\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"right-clicked\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"hovered\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"ticked\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Cart: 1\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Paid, shipping to 01001\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"navigator: en-US\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"header: en-US\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"opened page 3\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"opened page 23\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"picked 4K\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should not see \"opened page\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Outer card\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Deeply nested note\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should not see \"color:green\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Manul Plush\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"In cart: 1\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Signed in as ada\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Shop front\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should not see \"In cart: 1\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Attachment got notes.txt (17 bytes)\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should not see \"Evidence got\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Evidence got notes.txt (17 bytes)\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should not see \"Opacity zero button\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should not see \"Inside a faded block\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should not see \"Visibility hidden button\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should not see \"Display none button\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Half transparent\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Shown twice\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Fades in later\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see the \"Styled box\" checkbox",
+    "role": "checkbox",
+    "set": "repo"
+  },
+  {
+    "text": "I should not see \"Transparent words\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should not see \"Zero size words\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Sized again\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Gradient words\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the \"Labelled box\" checkbox should be checked",
+    "role": "checkbox",
+    "set": "repo"
+  },
+  {
+    "text": "the campaign should appear in the calendar",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the schedule button should be enabled",
+    "role": "button",
+    "set": "repo"
+  },
+  {
+    "text": "\"Summer Sale\" should appear in the calendar",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Spring Sale\" should appear in the campaign list",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Summer Sale\" should be listed among the scheduled campaigns",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the campaign list should contain \"Spring Sale\"",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I should see \"Spring Sale\" in the list of campaigns",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the page heading should say \"Products\"",
+    "role": "heading",
+    "set": "repo"
+  },
+  {
+    "text": "the alert should say \"at least 3 characters\"",
+    "role": "alert",
+    "set": "repo"
+  },
+  {
+    "text": "\"Item name {{decisium.runId}}\" should appear in the item list",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the alert should say \"already exists\"",
+    "role": "alert",
+    "set": "repo"
+  },
+  {
+    "text": "\"already exists\" should appear anywhere on the page",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"Model: Option A\" should appear in the summary",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "\"View saved\" should appear",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "the session is there",
+    "role": "none",
+    "set": "repo"
+  },
+  {
+    "text": "I am logged in",
+    "role": "none",
+    "set": "repo"
+  }
+]

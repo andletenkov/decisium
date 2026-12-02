@@ -166,6 +166,10 @@ that ends with unchecked actions as an error (exit code 1); after an Attempt, on
 <td><code>&quot;Charles Babbage&quot; should not appear in the results</code></td>
 </tr>
 <tr>
+<td>An element</td>
+<td><code>the &quot;Winter Sale&quot; heading should appear</code> · <code>the &quot;Delete&quot; button should not appear</code></td>
+</tr>
+<tr>
 <td>A state</td>
 <td><code>the &quot;Schedule&quot; button should be disabled</code> · <code>&quot;Newsletter&quot; should be unchecked</code></td>
 </tr>
@@ -192,7 +196,9 @@ that ends with unchecked actions as an error (exit code 1); after an Attempt, on
 </tbody></table>
 <p>States: disabled, enabled, checked, unchecked, expanded, collapsed, selected, pressed. A subjective check
 (<code>the article should be well written</code>) runs only with <code>--judged</code>, as does any check code cannot read (<code>every row should show &quot;English&quot; in the Language column</code>): Jev judges it, code verifies the evidence, and it reports <code>JUDGED_PASSED</code> / <code>JUDGED_FAILED</code>.</p>
-<p>Quoted text is found as whole words, in a value or on the page: &quot;Status: Draft&quot; shows &quot;Draft&quot;. A value check compares one
+<p>Quoted text is found as whole words, in a value or on the page: &quot;Status: Draft&quot; shows &quot;Draft&quot;. A check that names
+the kind of element looks only at elements of that kind: <code>the &quot;Winter Sale&quot; heading should not appear</code> passes beside a
+button that says &quot;Winter Sale starts soon&quot;. A value check compares one
 quoted value; the quoted label of the element it checks (<code>&quot;Email&quot;</code>) is not one. It cannot tell a
 negated value (&quot;Not Scheduled&quot; shows &quot;Scheduled&quot;): quote the whole value where the app can show either. Absence, a missing table row and &quot;exactly these
 rows&quot; need the whole area on the screen and done loading; until then the check waits, then reports <code>UNVERIFIABLE</code>.

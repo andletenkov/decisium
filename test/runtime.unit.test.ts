@@ -169,3 +169,21 @@ test("lint: a state definition may end with actions (ADR 0002)", async () => {
   writeFileSync(path, 'Feature: s\n  @state-def:cart\n  Scenario: cart\n    When I click "Add"\n');
   assert.equal(lint(path, {}).errors, 0);
 });
+
+test("redrawnAs: the one same-named control in the nearest container still shown, else none", async () => {
+  const { redrawnAs } = await import("../src/runner.ts");
+  const { parseSnapshot } = await import("../src/observation.ts");
+  const read = parseSnapshot(`- list "Rows" [ref=l]:\n  - group "Row" [ref=r1]:\n    - textbox "Key" [ref=k1]`);
+  const key = read.elements.find((e) => e.ref === "k1")!;
+  // The row was re-rendered with its field: the list still holds one "Key".
+  const remounted = parseSnapshot(`- list "Rows" [ref=l]:\n  - group "Row" [ref=r2]:\n    - textbox "Key" [ref=k2]`);
+  assert.equal(redrawnAs(key, remounted)?.ref, "k2");
+  // Two rows now: none is known to be this one.
+  const two = parseSnapshot(
+    `- list "Rows" [ref=l]:\n  - group "Row" [ref=r2]:\n    - textbox "Key" [ref=k2]\n  - group "Row" [ref=r3]:\n    - textbox "Key" [ref=k3]`,
+  );
+  assert.equal(redrawnAs(key, two), undefined);
+  // The list is still shown without it: the field is gone, not redrawn, even with a "Key" elsewhere.
+  const gone = parseSnapshot(`- list "Rows" [ref=l]:\n  - listitem "Empty" [ref=x]\n- textbox "Key" [ref=k9]`);
+  assert.equal(redrawnAs(key, gone), undefined);
+});

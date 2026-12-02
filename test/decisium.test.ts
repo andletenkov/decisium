@@ -869,6 +869,88 @@ test("runStep refuses low-confidence targets; a sure repeat with no effect is bo
   }
 });
 
+test("Browser: TYPE reads its effect from the field the app re-rendered with its whole row", async () => {
+  // A row keyed by its value: typing remounts the row and the field in it, so the field's container is new too. The
+  // Step types the same way on a fresh resolution and on replay (a shorter settle).
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { Cassette } = await import("../src/cassette.ts");
+  const path = `${mkdtempSync(`${tmpdir()}/cas-`)}/t.cassette.json`;
+  const key: Decider = {
+    ...oracle,
+    turn: async (_s, obs) => {
+      const field = obs.elements.find((e) => e.name === "Key")!;
+      return { done: field.value === "title" ? 1 : 0, target: sure(field.ref) };
+    },
+    value: async () => sure("title"),
+  };
+  const noJev: Decider = { ...oracle, turn: async () => assert.fail("asked Jev") };
+  for (const [mode, decider] of [
+    ["new", key],
+    ["none", noJev],
+  ] as const) {
+    const b = await Browser.open(`data:text/html,<div id=w></div><script>
+      const draw = (v) => { w.innerHTML = '<div role=group aria-label=Row><input aria-label=Key placeholder=key></div>';
+        const i = w.querySelector('input'); i.value = v; i.oninput = e => draw(e.target.value); };
+      draw('key');</script>`);
+    b.replay = mode === "none";
+    try {
+      assert.ok((await b.observe()).elements.find((e) => e.name === "Key")!.parent, "the field has a ref'd container");
+      const cassette = new Cassette(path, "m1", mode);
+      const d = cassette.step("S #1: key", decider);
+      const r = await runStep('I enter "title" in the "Key" field', b, d, () => {});
+      assert.equal(r.outcome, "DONE", `${mode}: ${r.reason}`);
+      assert.equal(d.done(true), mode === "new" ? "recorded" : "replayed");
+      cassette.save(true);
+      assert.equal((await b.observe()).elements.find((e) => e.name === "Key")!.value, "title");
+    } finally {
+      await b.close();
+    }
+  }
+});
+
+test("Browser: a field gone from a container still on the page is not replaced by a same-named one elsewhere", async () => {
+  process.env.DECISIUM_INTERACTION_TIMEOUT = "500";
+  const b = await Browser.open(
+    `data:text/html,<div role=list aria-label=Rows><div role=group aria-label=Row><input aria-label=Key></div></div><div id=side></div>`,
+  );
+  try {
+    const key = (await b.observe()).elements.find((e) => e.name === "Key")!;
+    // The row is removed, and another "Key" field appears outside the list.
+    await b.page.evaluate(() => {
+      document.querySelector("[role=group]")!.remove();
+      document.getElementById("side")!.innerHTML = "<input aria-label=Key>";
+    });
+    await assert.rejects(b.execute({ verb: "TYPE", ref: key.ref, value: "title" }));
+    assert.equal(await b.page.locator("#side input").inputValue(), "");
+  } finally {
+    delete process.env.DECISIUM_INTERACTION_TIMEOUT;
+    await b.close();
+  }
+});
+
+test("Browser: a control redrawn while its point is read is read again, not taken as covered", async () => {
+  // A ticking widget replaces the control between Playwright finding it and the read: the detached element has an
+  // empty box, and the point under it is not the control. That is "read again" (undefined), never "covered" (false),
+  // which sent the press through Playwright's checks, which a control redrawn faster than they retry never passes.
+  const b = await Browser.open(`data:text/html,<p><a id=x href=t>Ticker</a></p>`);
+  try {
+    await b.page.evaluate(() => {
+      const a = document.getElementById("x")!;
+      a.getBoundingClientRect = function () {
+        const copy = this.cloneNode(true) as Element;
+        this.replaceWith(copy);
+        return Element.prototype.getBoundingClientRect.call(this);
+      };
+    });
+    const hit = (b as unknown as { hit(t: unknown): Promise<boolean | undefined> }).hit.bind(b);
+    assert.equal(await hit(b.page.locator("#x")), undefined);
+    assert.equal(await hit(b.page.locator("#x")), true); // the copy, read in place
+  } finally {
+    await b.close();
+  }
+});
+
 /** A Decider whose Turns answer in order. */
 const turns = (...answers: { done: number; target: Pick }[]): Decider => ({
   ...oracle,
@@ -1802,6 +1884,8 @@ test("Jev decider maps model choices back to values and element refs", async (t)
     key: "k0",
     pressOnly: "no",
     clear: "no",
+    names: "yes",
+    role: "heading",
   };
   // The real API returns every offered probability, and cannot choose a target omitted from the request.
   t.mock.method(TypeSafeClient.prototype, "systemOne", (async (
@@ -1836,6 +1920,9 @@ test("Jev decider maps model choices back to values and element refs", async (t)
     assert.equal((await jev.assess("Name", obs, true)).judged, 1);
     await jev.intent("type name", false);
     await jev.intent("check name", true);
+    assert.equal((await jev.role('the "Draft notes" heading should not appear')).choice, "heading");
+    selected.names = "no";
+    assert.equal((await jev.role('"Draft notes" should not appear in the list')).choice, "none");
   } finally {
     if (key === undefined) delete process.env.TYPESAFE_API_KEY;
     else process.env.TYPESAFE_API_KEY = key;
@@ -2878,14 +2965,9 @@ test("cassette: replay is the live question without Jev, so an answer it no long
       ]),
     ) as unknown as Decider;
     const heal = new Cassette(path, "m1", "new").step("S", counting);
-    if (name === "recall") {
-      await assert.rejects(ask(heal, false), (e: unknown) => e instanceof UiChanged && why.test(e.message));
-      assert.equal(asked, 0, "assertion recall cannot heal");
-    } else {
-      await ask(heal, false);
-      assert.ok(asked > 0, `${name}: asked live`);
-      assert.equal(heal.done(true), "healed", name);
-    }
+    await ask(heal, false);
+    assert.ok(asked > 0, `${name}: asked live`);
+    assert.equal(heal.done(true), "healed", name);
     await assert.rejects(
       ask(new Cassette(path, "m1", "none").step("S", noJev), false),
       (e: unknown) => e instanceof UiChanged && why.test(e.message),

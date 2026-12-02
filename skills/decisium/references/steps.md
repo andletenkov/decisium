@@ -165,6 +165,18 @@ action, the dialog's message can be checked.
 **Avoid** `I accept the confirm` as its own Step: the Step before already answered it. Say the intent in the Step that
 opens the dialog.
 
+A dialog in the page (a modal asking to confirm or discard) is the same: the Step whose click opened it
+goes on to answer it the way it reads the Step's task, even an attempt or an `I start …` Step. Say how it ends in that
+Step, and check the outcome after it:
+
+| Write | Why |
+|---|---|
+| `I start deleting the "Ideas" note but keep it with "Cancel"` | Names the answer: the note stays. |
+| `I leave the editor, discarding the changes with "Discard"` | Names the answer: the edits are dropped. |
+
+**Avoid** `I click the "Notes" link` followed by a check of the "Unsaved changes" dialog: the Step may already have
+answered it. A dialog cannot be left open for the next Step.
+
 ### iframes and web components
 
 Elements inside iframes and open shadow roots are part of the page like any other: no frame or component to name.
@@ -212,8 +224,11 @@ Scheduled" shows "Scheduled", so quote the whole value where the app can show ei
 | `"Saved" should appear` | The text anywhere on the page. |
 | `the article should say "born 10 December 1815"` | The text anywhere in the subject. |
 | `"Charles Babbage" should not appear in the results` | Absence. |
+| `the "Winter Sale" heading should not appear` | Absence of an element of that kind: a button that says "Winter Sale starts soon" does not count. |
 
-Presence finds the text literally: `"Scheduled" should appear` passes on "Not Scheduled".
+Presence finds the text literally: `"Scheduled" should appear` passes on "Not Scheduled". Name the kind of element
+outside the quotes (`the "Winter Sale" heading should not appear`): a kind word inside them (`I should not see "Winter
+Sale heading"`) is part of the text, and Jev may or may not read it as the kind.
 
 **Avoid** `the results should be shown`: it quotes nothing to look for.
 
