@@ -102,7 +102,8 @@ cases that never completes a real journey is a failed design.
    Background/Outline lines cannot be pinned. If refused, return to wording repair; keep the expected outcome fixed.
 
 Commit reviewed cassette changes with the feature. `--record all` replaces pins; healing a changed Step replaces its
-pin too. On `UI_CHANGED`, inspect the current UI before healing with `--record new` (calls Jev).
+pin too. On `UI_CHANGED`, inspect the current UI first. Without a key, heal with `--record new` (calls Jev); with a
+key, the quoted row or card a recorded action acted in is gone, and only `--record all` records it again.
 
 Done when the run passes with assertions intact (after pinning, verify with `--record none`), or every remaining
 failure is classified as the app being wrong, with the evidence line from `report.md`.

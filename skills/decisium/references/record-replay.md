@@ -36,6 +36,11 @@ value, or an unsupported old recording is resolved again like a new check: with 
 when its scenario passes; with no key, `UI_CHANGED`. A new check that returns `ASSERTION_FAILED` is recorded and replays its
 comparison; a check Jev could not answer (`AMBIGUOUS`) is not recorded.
 
+A recording binds an element by its role and name. An element whose name changes every run (a tab "Files 3" that counts
+its items, a name holding an id the app generates) is resolved again on every run with a key,
+and proposes the same repair each time; without a key it is `UI_CHANGED`. Check what stays the same instead: the quoted
+part the app shows as written, or the element next to it.
+
 To collapse cassette diffs on GitHub and exclude them from language statistics, add this to `.gitattributes`:
 
 ```gitattributes
