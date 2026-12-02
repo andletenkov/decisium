@@ -4,8 +4,8 @@
 //   repo: the repo's own checks (a wording that names a field or a meaning, not an element, is left out).
 // Confidently wrong is split by harm: a kind the check does not name narrows a presence check to the wrong elements (an
 // absence that passes wrongly); "none" for a named kind reads the text anywhere, as before the question.
-// Also: how often a run asks it (only when the quoted text is shown, check.ts kindMatters), estimated from the checks in
-// runs/*/log.txt, and its latency and tokens against the median live Step (runs/*/trace.jsonl).
+// Also: how often a run asks it (a plausible presence reading of a quoted text, check.ts kindMatters), estimated from the
+// checks in runs/*/log.txt, and its latency and tokens against the median live Step (runs/*/trace.jsonl).
 // Usage: node --env-file=.env scripts/bench-role.ts [--concurrency 1]
 // Answers are cached in runs/bench-role/cache.json (delete it to re-measure latency).
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -90,8 +90,8 @@ for (const set of ["paraphrase", "repo"] as const) {
 }
 lines.push("", `Misses (${misses.length}):`, "", ...misses, "");
 
-// How often it is asked: a check read as presence (any plausible share) whose text is shown, i.e. a presence check that
-// passed or an absence that failed. Logs hold live and replayed checks alike.
+// How often it is asked: a check that quotes a text and is read as presence (any plausible share). Logs hold live and
+// replayed checks alike.
 let checks = 0;
 let asked = 0;
 let steps = 0;
@@ -103,10 +103,8 @@ for (const d of existsSync("runs") ? readdirSync("runs") : []) {
     steps += (text.match(/^(Step|Attempt|Assert): /gm) ?? []).length;
     for (const block of text.split(/^Assert: /m).slice(1)) {
       checks++;
-      const kind = /Kind: (.*?) {2}Negated: (\w+)/.exec(block);
-      const outcome = /=> (\w+)/.exec(block)?.[1];
-      if (!kind || !/presence=(?!0\.0)/.test(kind[1])) continue;
-      if (kind[2] === "no" ? outcome === "PASSED" : outcome === "ASSERTION_FAILED") asked++;
+      const kind = /Kind: (.*?) {2}Negated/.exec(block)?.[1];
+      if (kind && /presence=(?!0\.0)/.test(kind) && /["“]/.test(block.split("\n")[0])) asked++;
     }
   }
   const trace = join("runs", d, "trace.jsonl");

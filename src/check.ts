@@ -651,16 +651,12 @@ function columnOf(header: Element, obs: Observation, value: string, expected: bo
 
 export type Verdict = Reading & { details: string[] };
 
-/** A role no element has: presence that looks at it finds nothing. */
-const NO_ELEMENT = "\u0000";
-
 /**
- * Whether the kind of element the Step names could change this verdict (Decider.role): only when the quoted text is
- * shown somewhere, since looking at fewer elements can only find less. Not shown anywhere: the kind is not asked.
+ * Whether the check needs the kind of element the Step names (Decider.role): a plausible presence reading of a quoted
+ * text. Asked whether or not the text is shown now, so a recording always holds the answer its replay may need.
  */
-export function kindMatters(a: Assessment, obs: Observation, expectation: Expectation): boolean {
-  if (expectation.role !== undefined || !expectation.values.length) return false;
-  return verdict(a, obs, expectation).outcome !== verdict(a, obs, { ...expectation, role: NO_ELEMENT }).outcome;
+export function kindMatters(a: Assessment, { values, table, list }: Expectation): boolean {
+  return values.length > 0 && (!table || !!list) && plausible(a.kind).includes("presence");
 }
 
 /** Pure Check verdict; diagnostics are returned for the runner to log, never emitted here. PENDING is not final. */

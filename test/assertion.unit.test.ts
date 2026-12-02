@@ -516,29 +516,33 @@ test("executeStep: a check that names the kind of element ignores the same words
     }),
   };
   const path = tmp();
-  const run = async (button: boolean, heading: boolean, mode: "new" | "none" = "new", at = path) => {
-    const cassette = new Cassette(at, "m", mode);
+  const run = async (button: boolean, heading: boolean, mode: "new" | "none" = "new", canAsk = mode !== "none") => {
+    const cassette = new Cassette(path, "m", mode, undefined, canAsk);
     const r = await execute(step, "assertion", screens(page(button, heading)), live, cassette);
     cassette.save(r.outcome === "PASSED");
     return r;
   };
-  // The text is not shown anywhere: the kind cannot change the verdict, so it is not asked.
-  assert.equal((await run(false, false, "new", tmp())).outcome, "PASSED");
-  assert.equal(asked, 0);
-  // Shown, but only in a button: asked once, and the button does not count.
-  const recorded = await run(true, false);
-  assert.equal(recorded.outcome, "PASSED");
-  assert.equal(recorded.cassette, "recorded");
-  assert.equal(asked, 1);
-  // Replayed without Jev; a heading that shows it fails the check.
-  const replayed = await run(true, true, "none");
-  assert.deepEqual([replayed.outcome, replayed.cassette, asked], ["ASSERTION_FAILED", "replayed", 1]);
-  // Recorded before the question: replay-only reads the text alone, as recorded; with a key it is asked and healed.
+  // Recorded where the text is shown nowhere: still asked, so the recording holds what a later replay needs.
+  const recorded = await run(false, false);
+  assert.deepEqual([recorded.outcome, recorded.cassette, asked], ["PASSED", "recorded", 1]);
+  // Replayed without Jev once a button shows the words: the button does not count; a heading does.
+  assert.deepEqual(
+    [(await run(true, false, "none")).outcome, (await run(true, true, "none")).outcome, asked],
+    ["PASSED", "ASSERTION_FAILED", 1],
+  );
+  // Recorded before the question: replay-only reads the text alone, as recorded; with a key (replay or --record new)
+  // it is asked, and the Step heals.
   const file = JSON.parse(readFileSync(path, "utf8"));
   for (const e of Object.values(file.entries) as { role?: unknown }[]) delete e.role;
   writeFileSync(path, JSON.stringify(file));
   assert.equal((await run(true, false, "none")).outcome, "ASSERTION_FAILED");
   assert.equal(asked, 1);
-  const healed = await run(true, false);
-  assert.deepEqual([healed.outcome, healed.cassette, asked], ["PASSED", "healed", 2]);
+  for (const [mode, canAsk] of [
+    ["none", true],
+    ["new", true],
+  ] as const) {
+    const healed = await run(true, false, mode, canAsk);
+    assert.deepEqual([healed.outcome, healed.cassette], ["PASSED", "healed"], mode);
+  }
+  assert.equal(asked, 3);
 });

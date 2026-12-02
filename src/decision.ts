@@ -311,7 +311,7 @@ export interface Decider {
   recall(step: string, earlier: Record<string, string>): Promise<Pick>;
   /**
    * The Step's wording (no page): the kind of element (an ELEMENT_ROLES role) a presence check names as showing its
-   * text, or "none". Asked only when that kind could change the verdict: the quoted text is shown somewhere.
+   * text, or "none". Asked once per presence check that quotes a value (check.ts kindMatters).
    */
   role?(step: string): Promise<Pick>;
   /** The open browser dialog (`obs.dialog`): "accept", "dismiss", or for a prompt one of the Step's quoted values. */

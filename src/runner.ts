@@ -258,7 +258,7 @@ export async function runAssertion(
     // --judged: code first; Jev judges, with evidence code verifies, only what code cannot decide (ADR 0001).
     if (assessed?.text !== obs.text) assessed = { text: obs.text, a: await decider.assess(said, obs, false) };
     const expectation = { values, table, list, exact, recall };
-    if (!role && decider.role && kindMatters(assessed.a, obs, expectation)) {
+    if (!role && decider.role && kindMatters(assessed.a, expectation)) {
       role = await decider.role(said);
       log(`  Element kind: ${fmt(role)}`);
     }
