@@ -1,6 +1,6 @@
 // What an action changed on the page, for Jev's `actions_taken_for_step` (task 0066): Jev never saw the effect of its
 // action and stayed under-confident after working ones (the-internet sort: done 0.30 -> 0.86-0.92 with this evidence).
-import type { Element, Observation } from "./observation.ts";
+import { POPUPS, type Element, type Observation } from "./observation.ts";
 
 const MAX = 300;
 const PAGE = new Set(["url", "title", "tabs", "dialog", "download", "clipboard"]);
@@ -71,6 +71,19 @@ function keys(obs: Observation) {
     keyOf.set(e, `${base}#${n}`);
   }
   return keyOf;
+}
+
+/**
+ * Whether the action opened something that awaits an answer (issue #184): a browser dialog, a popup the page did not
+ * show before, or a node whose `aria-expanded` turned true. What it shows was not on the page Jev answered from.
+ */
+export function opened(before: Observation, after: Observation): boolean {
+  if (after.dialog?.state === "open") return true;
+  const was = new Map([...keys(before)].map(([e, k]) => [k, e]));
+  return [...keys(after)].some(([e, k]) => {
+    const old = was.get(k);
+    return (!old && POPUPS.has(e.role)) || (/\[expanded\]/.test(e.state) && !/\[expanded\]/.test(old?.state ?? ""));
+  });
 }
 
 /**

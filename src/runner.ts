@@ -7,6 +7,7 @@ import {
   GATE_TARGET_MARGIN,
   confidence,
   DONE_THRESHOLD,
+  LAST_THRESHOLD,
   grouped,
   TOGGLES,
   NotYet,
@@ -22,7 +23,7 @@ import {
   type TurnAnswer,
 } from "./decision.ts";
 import { kindMatters, verdict as checkVerdict, type Verdict } from "./check.ts";
-import { changes } from "./change.ts";
+import { changes, opened } from "./change.ts";
 import { MASK, within, type Dialog, type Element, type Observation } from "./observation.ts";
 
 export type StepOutcome =
@@ -520,7 +521,9 @@ async function act(
       [obs, t] = waited;
     }
     t = { ...t, target: grouped(t.target, obs, t.action, read.keys) }; // equivalent targets count as one (task 0065)
-    log(`  Decision: done=${t.done.toFixed(2)}${t.action ? ` action: ${fmt(t.action)}` : ""} target: ${fmt(t.target)}`);
+    log(
+      `  Decision: done=${t.done.toFixed(2)}${t.last === undefined ? "" : ` last=${t.last.toFixed(2)}`}${t.action ? ` action: ${fmt(t.action)}` : ""} target: ${fmt(t.target)}`,
+    );
     // One completion bar before and after acting (ADR 0002): `none` means "nothing helps", not "finished".
     if (t.done >= DONE_THRESHOLD) return end("DONE");
     if (recent.length && repeatsPerformed(t, obs, read.keys, performed)) return end("DONE");
@@ -633,6 +636,9 @@ async function act(
     const effect = changes(before, next, action.ref);
     log(`  Effect: ${effect}`);
     if (t.target.confirmed) return end("DONE");
+    // Jev said, before acting, that this was the Step's last action (issue #184): done once dispatched, whatever the page
+    // shows now (no visible effect, the next Step's control). Unless the action opened what Jev could not see then.
+    if ((t.last ?? 0) >= LAST_THRESHOLD && !opened(before, next)) return end("DONE");
     recent.push(`${described} -> ${effect}`);
     const box =
       action.verb === "CLICK" ? next.elements.find((e) => e.ref === action.ref && toggled(e, read.toggle)) : undefined;

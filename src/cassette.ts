@@ -68,7 +68,7 @@ type Target = Resolution | string; // a string: a non-element answer (scroll, wa
  */
 type Answer = [Target, number, Settings["confidence"]?][];
 type Turn =
-  | { done: number; target: Answer; action?: Answer; value?: Answer; drop?: Answer; owner?: Answer }
+  | { done: number; target: Answer; action?: Answer; last?: number; value?: Answer; drop?: Answer; owner?: Answer }
   | { dialog: Answer }; // dialog: a Turn answering a browser dialog
 interface Check {
   kind: Pick;
@@ -666,6 +666,7 @@ export class Cassette {
               ...(e.pinned?.some((p) => p.turn === i + 1) ? { confirmed: true } : {}),
             },
             action: t.action && loadRecorded(t.action),
+            last: t.last,
           };
           // The recorded action must still be one the recorded target can do (a key the Step names, Enter in a focused field).
           const ok = can(a, obs, keys ?? []);
@@ -709,6 +710,7 @@ export class Cassette {
             hints,
           ),
           action: action && store(action),
+          ...(a.last === undefined ? {} : { last: a.last }),
         };
         return a;
       },

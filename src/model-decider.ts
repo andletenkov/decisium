@@ -250,9 +250,24 @@ export class ModelDecider implements Decider {
           "How should the element chosen to interact with next be used to accomplish `step`?",
           Object.fromEntries(actions.map((a) => [a, describeAction(a)])),
         ),
+        // Where the Step ends, read before acting (issue #184): after acting, the page may show no effect, or show the
+        // next Step's control as work left.
+        last: choice(
+          "Given `actions_taken_for_step` and `ui` as it is now, how many interactions with `ui` are left to complete `step`?",
+          {
+            none: "None: every action `step` asks for has been performed.",
+            one: "Exactly one: `step` names it, and it acts on an element already shown in `ui` (not one a list, menu or popup has yet to show).",
+            more: "More than one, or unclear: `step` states a goal without naming each action, or what it names must first be opened, revealed or reached.",
+          },
+        ),
       },
     });
-    return { done: res.answers.done.noul, target: res.answers.target, action: res.answers.action };
+    return {
+      done: res.answers.done.noul,
+      target: res.answers.target,
+      action: res.answers.action,
+      last: res.answers.last.probabilities.one ?? 0,
+    };
   }
 
   async owner(

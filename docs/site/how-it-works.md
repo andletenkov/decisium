@@ -21,6 +21,10 @@ Jev never writes selectors and never decides on its own that a check passed.
 
 Here Jev picks the textbox "What needs to be done?" and "type"; code types "Buy milk".
 
+With each pick Jev also says whether it is the last action the Step asks for. If it is, the Step ends once code has
+done it, and the page is not judged again: a `Then` after it checks what the app did. An action that opens a dialog, a
+menu or a list goes on, since Jev could not see what it opened.
+
 ## A check Step
 
 `Then "Buy milk" should appear in the todo list`
