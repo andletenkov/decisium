@@ -39,9 +39,11 @@ export const POSITIONAL_HINT =
   'If the list is reordered, replay acts on the other one. Name which one in the Step, e.g. quote its row: I open "Done" for "test-agent".';
 
 /** Prefix of the attachment a Step leaves when it passed on a recording resolved again (issue #135). */
-export const REPAIR = "REPAIR: passed with a proposed repair of its recording: ";
+export const REPAIR = "REPAIR: passed with a recording resolved again: ";
 export const REPAIR_HINT =
   "Not an ordinary replay pass. A scenario that passes its unchanged checks exports the repair to <feature>.cassette.repairs.json; review it, then run decisium approve <feature>.";
+export const REPAIR_APPROVED_HINT =
+  "Not an ordinary replay pass. With --approve, a scenario that passes its unchanged checks writes the repair to <feature>.cassette.json; review the cassette diff.";
 
 /** Prefix of the attachment a marginal pass leaves on its Step (task 0027). */
 export const MARGINAL = "MARGINAL: passed, but Jev was barely confident: ";

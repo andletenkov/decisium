@@ -65,8 +65,9 @@ the backend&#39;s answers too (Network replay).</p>
 <p>Cassettes record which element a Step meant, not the environment, so one cassette serves environments whose pages match.
 If an environment&#39;s UI differs, those Steps heal live (with a key) or fail as <code>UI_CHANGED</code> (without one).</p>
 <h2 id="when-the-ui-changes">When the UI changes</h2>
-<p>With a key in CI, the changed Steps heal and the summary counts them (<code>1 healed</code>): upload the cassette or re-record
-locally and commit it, so the next run replays for free. Without a key, CI fails as <code>UI_CHANGED</code>; re-record locally and
+<p>With a key in CI, the changed Steps heal and the summary counts them (<code>1 healed</code>). Add <code>--approve</code> so each passing
+scenario writes its healed recordings to the cassette (a failed one keeps its old ones), then upload or commit the
+cassette, so the next run replays for free. Without a key, CI fails as <code>UI_CHANGED</code>; re-record locally and
 commit the cassette:</p>
 <pre><code class="language-sh">decisium run features/campaign.feature --record new
 </code></pre>

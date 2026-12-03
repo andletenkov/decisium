@@ -34,7 +34,7 @@ A Step run alone has no next Step to end at: it can go on to do what a next Step
   },
   run: {
     synopsis:
-      "decisium run <file.feature[:line]>... [--url <url|file>] [--headed] [--judged] [--strict] [--record <mode>]\n                [--parallel <n|auto>] [--report-dir <dir>]\n                [--confidence-target <p>] [--confidence-answer <p>] [--check-timeout <ms>] [--action-timeout <ms>]\n                [--interaction-timeout <ms>] [--max-turns <n>] [--format <name[:path]>] [--import <file>] [-p <profile>] [--no-agent-report] [-v] [--debug]",
+      "decisium run <file.feature[:line]>... [--url <url|file>] [--headed] [--judged] [--strict] [--record <mode>] [--approve]\n                [--parallel <n|auto>] [--report-dir <dir>]\n                [--confidence-target <p>] [--confidence-answer <p>] [--check-timeout <ms>] [--action-timeout <ms>]\n                [--interaction-timeout <ms>] [--max-turns <n>] [--format <name[:path]>] [--import <file>] [-p <profile>] [--no-agent-report] [-v] [--debug]",
     notes: `The start URL comes from --url or an @url:<url> tag (scenario tags override feature tags). file.feature:line runs only
 the scenario (or Examples row) at that line.
 --record (run only): what each Step resolved to (element role, name, container, position; values) is recorded in
@@ -42,7 +42,10 @@ the scenario (or Examples row) at that line.
   new (default): replay, resolve new or no-longer-matching Steps live; a changed recording is
   proposed in <file>.cassette.repairs.json when its scenario passes, applied by the approve command;
   none: replay, network included (CI); with a key a new or stale Step is resolved live, without one it fails as
-  UI_CHANGED; all: resolve everything live, rewrite.
+  UI_CHANGED; all: resolve everything live. A scenario's recordings change only when it passes: a failed one
+  keeps what it had. A new Step can be recorded even when the scenario fails.
+--approve: with --record new or none, a passed scenario's changed recordings are written to the cassette at once instead of
+  proposed (for CI: commit or upload the changed cassettes).
 --parallel <n|auto>: worker processes. Features run side by side, a feature's scenarios one after another. Only for
   features that do not share app state. auto: min(CPUs, 4) when calling Jev, every CPU with --record none. Default 0.
 Configuration is cucumber-js's: run loads your cucumber.{js,mjs,cjs,json,yaml} (and -p profiles); --format, --import and
@@ -141,6 +144,7 @@ async function main(): Promise<number> {
       headed: { type: "boolean" },
       judged: { type: "boolean" },
       strict: { type: "boolean" },
+      approve: { type: "boolean" },
       "agent-report": { type: "boolean" },
       record: { type: "string" },
       parallel: { type: "string" },
@@ -254,6 +258,7 @@ async function main(): Promise<number> {
     HEADED: flag(values.headed),
     JUDGED: flag(values.judged),
     STRICT: flag(values.strict),
+    APPROVE: flag(values.approve),
     NO_AGENT_REPORT: flag(values["agent-report"] === undefined ? undefined : !values["agent-report"]),
     VERBOSE: flag(values.verbose),
     DEBUG: flag(values.debug),

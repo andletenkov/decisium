@@ -50,8 +50,9 @@ If an environment's UI differs, those Steps heal live (with a key) or fail as `U
 
 ## When the UI changes
 
-With a key in CI, the changed Steps heal and the summary counts them (`1 healed`): upload the cassette or re-record
-locally and commit it, so the next run replays for free. Without a key, CI fails as `UI_CHANGED`; re-record locally and
+With a key in CI, the changed Steps heal and the summary counts them (`1 healed`). Add `--approve` so each passing
+scenario writes its healed recordings to the cassette (a failed one keeps its old ones), then upload or commit the
+cassette, so the next run replays for free. Without a key, CI fails as `UI_CHANGED`; re-record locally and
 commit the cassette:
 
 ```sh

@@ -23,7 +23,7 @@ import { dirname, join } from "node:path";
 import { Browser } from "./browser.ts";
 import { Cassette, RECORD_MODES, repairsOf, stepKey, type RecordMode } from "./cassette.ts";
 import { executeStep, type StepReport } from "./execute.ts";
-import { contextFromTags, fromPickle, ownTags, tagValue, toUrl, urlFromTags } from "./feature.ts";
+import { contextFromTags, fromPickle, ownTags, parseGherkin, tagValue, toUrl, urlFromTags } from "./feature.ts";
 import { forOrigin, SavedStorage, type StorageState } from "./saved.ts";
 import { consumerChain, discoverStates, isStateFile, loadStates, type StateDef, type States } from "./states.ts";
 import type { Decider, ScenarioLines } from "./decision.ts";
@@ -92,6 +92,30 @@ class Scenario extends World {
 setWorldConstructor(Scenario);
 
 // A feature's scenarios run one after another (they share its cassette); different features run side by side.
+// Legacy keys flatten owner and label. Never overwrite an entry that more than one owner can address.
+function sharedCassetteKeys(uri: string): Set<string> {
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  const add = (name: string, labels: string[]) => {
+    for (const i of labels.keys()) {
+      const key = stepKey(name, labels, i);
+      if (seen.has(key)) shared.add(key);
+      seen.add(key);
+    }
+  };
+  for (const def of states.values())
+    add(
+      `state:${def.name}`,
+      def.steps.map((s) => readStep(s).label),
+    );
+  for (const pickle of parseGherkin(readFileSync(uri, "utf8"), uri).pickles)
+    add(
+      pickle.name,
+      pickle.steps.map((s) => readStep(fromPickle(s)).label),
+    );
+  return shared;
+}
+
 setParallelCanAssign((pickle, running) => !running.some((p) => p.uri === pickle.uri));
 
 BeforeAll(function () {
@@ -141,6 +165,10 @@ Before({ timeout: 30 * 60_000 }, async function (this: Scenario, { pickle, gherk
             record,
             run.path,
             !!env[credentialName(settings().provider)], // a stale recording is resolved again, even with --record none
+            {
+              approve: opt("APPROVE"),
+              sharedKeys: sharedCassetteKeys(pickle.uri),
+            },
           );
       deciders.set(pickle.uri, { cassette, live: new ModelDecider() });
     }
@@ -397,6 +425,10 @@ supportCodeLibraryBuilder.finalize = (canonicalIds) => {
   clientSteps = others;
   const match = ours.expression.match.bind(ours.expression);
   ours.expression.match = (text) => (others.some((d) => d.matchesStepName(text)) ? null : match(text));
+  // Cucumber runs After hooks in reverse registration order. Save after all client cleanup, regardless of import order.
+  const hooks = lib.afterTestCaseHookDefinitions;
+  const index = hooks.findIndex((hook) => hook.code === finishScenario);
+  if (index > 0) hooks.unshift(...hooks.splice(index, 1));
   return lib;
 };
 
@@ -414,12 +446,18 @@ After(async function (this: Scenario, { result }) {
       "The scenario typed a secret value; Playwright traces store typed text unmasked, so none is kept.\n",
     );
   await this.browser.close(ok ? undefined : `${this.dir}/playwright-trace.zip`);
+});
+
+function finishScenario(this: Scenario, { result }: import("@cucumber/cucumber").ITestCaseHookParameter) {
+  if (!this.browser) return;
+  const ok = result?.status === Status.PASSED;
   let repairs = 0;
   for (const { cassette } of deciders.values()) repairs += cassette?.save(ok) ?? 0; // per scenario: a crash keeps what was recorded
   // repairs: a pass with proposed repairs, not an ordinary replay pass (issue #135)
   run.event("result", { passed: ok, perf: this.browser.perf, ...(repairs ? { repairs } : {}) });
   run.flush();
-});
+}
+After(finishScenario);
 
 AfterAll(() => {
   if (!run) return;
@@ -430,7 +468,7 @@ AfterAll(() => {
   for (const { cassette: c } of deciders.values())
     if (c)
       console.log(
-        `Cassette ${c.path}: ${c.replayed} replayed, ${c.recorded} recorded, ${c.repairs} repairs proposed${c.repairs ? ` (review ${repairsOf(c.path)}, then decisium approve ${c.path})` : ""}`,
+        `Cassette ${c.path}: ${c.replayed} replayed, ${c.recorded} recorded, ${c.replaced ? `${c.replaced} replaced, ` : ""}${c.repairs} repairs proposed${c.repairs ? ` (review ${repairsOf(c.path)}, then decisium approve ${c.path})` : ""}`,
       );
 });
 

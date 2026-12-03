@@ -318,3 +318,73 @@ test("cli: a Step that acts on one of identical twins by position is reported un
     rmSync(cwd, { recursive: true, force: true });
   }
 });
+
+test("cli: --approve saves only passing, unambiguous scenarios, after client cleanup", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "decisium-approve-"));
+  try {
+    const cucumber = createRequire(import.meta.url).resolve("@cucumber/cucumber");
+    writeFileSync(join(cwd, "page.html"), "<title>Test</title>");
+    writeFileSync(join(cwd, "cucumber.mjs"), 'export default { import: ["client.mjs"] };');
+    writeFileSync(
+      join(cwd, "client.mjs"),
+      `
+      import { Given, After } from ${JSON.stringify(cucumber)};
+      Given("a stale recording", async function () {
+        const step = this.cassette.step(this.key, {
+          recall: async () => ({ choice: "New", probabilities: { New: 1 } }),
+          turn: async () => ({ done: 1, target: { choice: "none", probabilities: { none: 1 } } }),
+        });
+        await step.recall("value", { New: "page" });
+        await step.turn("step", { elements: [] }, []);
+        step.done(true);
+      });
+      After({ tags: "@cleanup-fails" }, function () { throw new Error("client cleanup failed"); });
+    `,
+    );
+    writeFileSync(
+      join(cwd, "test.feature"),
+      `@url:page.html
+Feature: Repairs
+  Scenario: Pass
+    Given a stale recording
+  @cleanup-fails
+  Scenario: Fail
+    Given a stale recording
+  Scenario Outline: Shared
+    Given a stale recording
+    Examples:
+      | row |
+      | one |
+      | two |
+`,
+    );
+    const path = join(cwd, "test.cassette.json");
+    const old = { recall: [["Old", 1]] };
+    writeFileSync(
+      path,
+      JSON.stringify({
+        model: "m",
+        entries: {
+          "Pass: a stale recording": old,
+          "Fail: a stale recording": old,
+          "Shared: a stale recording": old,
+        },
+      }),
+    );
+    const run = spawnSync(process.execPath, [cli, "run", "test.feature", "--record", "new", "--approve"], {
+      cwd,
+      encoding: "utf8",
+      timeout: 45_000,
+      env: noCoverage({ TYPESAFE_API_KEY: "stub", DECISIUM_MODEL_PROVIDER: "typesafe" }),
+    });
+    const output = run.stdout + run.stderr;
+    assert.equal(run.status, 1, output);
+    assert.match(output, /client cleanup failed/);
+    const { entries } = JSON.parse(readFileSync(path, "utf8"));
+    assert.deepEqual(entries["Pass: a stale recording"].recall, [["New", 1]], output);
+    assert.deepEqual(entries["Fail: a stale recording"], old);
+    assert.deepEqual(entries["Shared: a stale recording"], old);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
