@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.1.0](https://github.com/andletenkov/decisium/compare/v2.0.0...v2.1.0) (2026-12-03)
+
+
+### Features
+
+* a passed scenario updates its recordings; --approve writes repairs ([#183](https://github.com/andletenkov/decisium/issues/183)) ([2789ff1](https://github.com/andletenkov/decisium/commit/2789ff18a5e6adbfc1daa855ff7d2587561aab85))
+
+
+### Bug Fixes
+
+* a Step ends on the action Jev said was its last ([#185](https://github.com/andletenkov/decisium/issues/185)) ([135a455](https://github.com/andletenkov/decisium/commit/135a4552efca7591a676ae53646f4b08c2d4a5b6))
+* content and its holder are one pointer target ([#182](https://github.com/andletenkov/decisium/issues/182)) ([fbc4c7b](https://github.com/andletenkov/decisium/commit/fbc4c7b6699d507b75d49cf843db907261ef2845))
+* **deps:** require playwright &gt;=1.65 for named AI-snapshot controls ([#177](https://github.com/andletenkov/decisium/issues/177)) ([21c9c50](https://github.com/andletenkov/decisium/commit/21c9c50597af7d8b298406bae021cee4b9241af4))
+* re-rendered fields, stale check recordings, element-kind presence ([#175](https://github.com/andletenkov/decisium/issues/175)) ([a0a8789](https://github.com/andletenkov/decisium/commit/a0a8789d45be5ded379bc5c4c5d39bbc644436a7))
+* replay bench pairs each replay with a script run in the same round ([#186](https://github.com/andletenkov/decisium/issues/186)) ([15d0e49](https://github.com/andletenkov/decisium/commit/15d0e492eb1da3d6fb267681c7731273b62570ae))
+* retry a forced click interrupted before dispatch ([#189](https://github.com/andletenkov/decisium/issues/189)) ([276c277](https://github.com/andletenkov/decisium/commit/276c277e99224713f102f610d7d1ee8ba90b14b4))
+* run ID of digits survives an app's lowercasing and slugs ([#181](https://github.com/andletenkov/decisium/issues/181)) ([36792f4](https://github.com/andletenkov/decisium/commit/36792f4b90bb62dd72dc1341fc192c629ee4a346))
+
 ## [2.0.0](https://github.com/andletenkov/decisium/compare/v1.0.0...v2.0.0) (2026-12-01)
 
 
