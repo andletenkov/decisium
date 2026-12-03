@@ -9,6 +9,8 @@ test("readStep: Candidate values are quoted strings and numbers with units, plus
   assert.deepEqual(action(`Create a campaign called "Autumn Sale" for 2 weeks`).candidates, ["Autumn Sale", "2 weeks"]);
   assert.deepEqual(action(`Set the campaign's name to "Autumn Sale"`).candidates, ["Autumn Sale"]); // an apostrophe opens no quote
   assert.deepEqual(action("I write the notes:", { docString: "Hello" }).candidates, ["Hello"]);
+  // A number inside quotes is part of that value, not a value of its own (issue #179: the run ID in a name).
+  assert.deepEqual(action(`I enter "Item 0123456789" as the name`).candidates, ["Item 0123456789"]);
   assert.deepEqual(action(`I set "Name" to 3`).quoted, ["Name"]);
 });
 
