@@ -52,9 +52,8 @@ jobs:
       - run: npm run test:coverage # fails under 85% lines/branches/functions of src/
       - run: node scripts/site.ts && git diff --exit-code site/ # committed site/ matches the markdown
       - run: npm run pack:smoke
-  # Cassette replay against a hand-written Playwright script on a fresh runner (issue #2): a ratio, so a slow runner
-  # slows both. Fails over 1.5x; about 1.35x on GitHub runners (1.2x locally). Its own job: after the test suite on the
-  # same runner it measured 1.65x.
+  # Cassette replay against a hand-written Playwright script (issue #2): gate on paired added time and zero Jev calls.
+  # Use a fresh runner so the browser test suite does not contend with the benchmark.
   replay-bench:
     runs-on: ubuntu-latest
     timeout-minutes: 20
