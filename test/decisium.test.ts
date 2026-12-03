@@ -964,6 +964,34 @@ test("Browser: a control redrawn while its point is read is read again, not take
   }
 });
 
+test("Browser: forced click retries a redraw before dispatch, but never repeats a dispatched click", async (t) => {
+  const b = await Browser.open(`data:text/html,<button onclick="this.textContent += '!'">Ticker</button>`);
+  try {
+    const locator = b.page.getByRole("button");
+    const click = locator.click;
+    type ClickOptions = Parameters<typeof click>[0];
+    let attempts = 0;
+    t.mock.method(
+      Object.getPrototypeOf(locator),
+      "click",
+      async function (this: typeof locator, options: ClickOptions) {
+        assert.equal(options?.force, true);
+        if (++attempts === 1) throw new Error("locator.click: Element is not visible\nCall log:");
+        await click.call(this, options);
+        if (attempts === 3) throw new Error("locator.click: Timeout waiting for navigation");
+      },
+    );
+    const target = () => b.observe().then((obs) => obs.elements.find((e) => e.role === "button")!.ref);
+    await b.execute({ verb: "CLICK", ref: await target() });
+    assert.equal(await locator.textContent(), "Ticker!");
+    await assert.rejects(b.execute({ verb: "CLICK", ref: await target() }), /Timeout waiting for navigation/);
+    assert.equal(await locator.textContent(), "Ticker!!");
+    assert.equal(attempts, 3);
+  } finally {
+    await b.close();
+  }
+});
+
 /** A Decider whose Turns answer in order. */
 const turns = (...answers: { done: number; target: Pick; last?: number }[]): Decider => ({
   ...oracle,

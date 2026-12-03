@@ -1249,17 +1249,34 @@ export class Browser {
       // A user's pointer reaches the control, then presses whatever is under it (issue #152): when the move itself
       // replaced the control (a link swapped on mouseenter), the press goes to the point, not to the detached element.
       const press = async (how: { button?: "left" | "right"; clickCount?: number } = {}) => {
-        const t = await now();
-        const at = await this.reach(t, opts.timeout);
-        // Gone after the move: the move replaced it, and what is under the pointer gets the press.
-        if (at && !(await t.count())) return this.page.mouse.click(at.x, at.y, how);
-        // What is there and can take it: pressed with `force`, which skips re-running the checks reach made (replay
-        // 1.21x -> 1.50x; a control redrawn faster than Playwright's retries never passes them) and keeps the
-        // navigation wait. Else Playwright's click, which waits until it can (covered, disabled) or says why not.
-        const until = Date.now() + opts.timeout;
-        let there: boolean | undefined = false;
-        while (at && (there = await this.hit(t)) === undefined && Date.now() < until); // redrawn mid-read: read again
-        await t.click({ ...opts, ...how, force: !!there });
+        let until: number | undefined;
+        const remaining = () => (until === undefined ? opts.timeout : Math.max(1, until - Date.now()));
+        for (;;) {
+          const t = await now();
+          const at = await this.reach(t, remaining());
+          // Gone after the move: the move replaced it, and what is under the pointer gets the press.
+          if (at && !(await t.count())) return this.page.mouse.click(at.x, at.y, how);
+          // Force keeps Playwright's navigation wait without requiring a ticking control to stop moving.
+          let there: boolean | undefined = false;
+          const hitDeadline = until ?? Date.now() + opts.timeout;
+          while (at && (there = await this.hit(t)) === undefined && Date.now() < hitDeadline);
+          const timeout = remaining();
+          until ??= Date.now() + timeout;
+          try {
+            await t.click({ ...how, timeout, force: !!there });
+            return;
+          } catch (err) {
+            // These forced-click errors occur before dispatch. Never retry a click that may already have landed.
+            if (
+              !there ||
+              Date.now() >= until ||
+              !/^locator\.click: Element is (?:not visible|outside of the viewport)(?:\r?\n|$)/.test(
+                (err as Error).message,
+              )
+            )
+              throw err;
+          }
+        }
       };
       if (verb === "CLICK") await press();
       else if (verb === "HOVER") {
