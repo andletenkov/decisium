@@ -3,8 +3,8 @@
 // Runs against the campaign-manager fixture with its artificial API latency, so every mode waits for the same requests.
 //
 // Usage: node scripts/replay-bench.ts [--runs 3] [--latency 100] [--live] [--json out.json]
-// Verdict: the median scenario time of the replay divided by the Playwright script's must be <= THRESHOLD at the default
-// 100 ms API latency (a typical backend), else the docs must not call replay "fast". The overhead is mostly a fixed
+// Verdict: the median over rounds of the replay's scenario time divided by the Playwright script's must be
+// <= THRESHOLD at the default 100 ms API latency (a typical backend), else the docs must not call replay "fast". The overhead is mostly a fixed
 // cost per scenario and per Step, so with --latency 0 the ratio is higher: read the overhead line too. Scenario time includes opening and closing the browser in both (Decisium opens a
 // fresh browser per scenario); process start-up is reported separately because a suite pays it once.
 import { spawn } from "node:child_process";
@@ -121,12 +121,11 @@ if (args.includes("--live")) modes.push(["Decisium live (--record all)", () => d
 
 // Warm-up: the first browser launch after install is slower and would land on one mode only.
 await playwright();
-const results: Record<string, Sample[]> = {};
+// Modes alternate within each round: a runner that slows down mid-job (CI: the same commit measured 1.34x and 1.51x)
+// slows both modes of a round alike, where blocks of one mode put the whole slowdown on one side of the ratio.
+const results: Record<string, Sample[]> = Object.fromEntries(modes.map(([name]) => [name, []]));
 try {
-  for (const [name, fn] of modes) {
-    results[name] = [];
-    for (let i = 0; i < runs; i++) results[name].push(await fn());
-  }
+  for (let i = 0; i < runs; i++) for (const [name, fn] of modes) results[name].push(await fn());
 } finally {
   close();
 }
@@ -149,12 +148,13 @@ console.log(
     .join("\n"),
 );
 
-const ratio = median(replay.map((s) => s.scenarioMs)) / median(results["Playwright script"].map((s) => s.scenarioMs));
-const overhead =
-  median(replay.map((s) => s.scenarioMs)) - median(results["Playwright script"].map((s) => s.scenarioMs));
+// Each round's replay against the same round's script, then the median: a ratio from neighbouring runs.
+const script = results["Playwright script"];
+const ratio = median(replay.map((s, i) => s.scenarioMs / script[i].scenarioMs));
+const overhead = median(replay.map((s) => s.scenarioMs)) - median(script.map((s) => s.scenarioMs));
 console.log(`\nReplay overhead over Playwright: ${(overhead / 1000).toFixed(2)} s per scenario`);
 console.log(
-  `Replay / Playwright (scenario time): ${ratio.toFixed(2)}x, threshold ${THRESHOLD}x: ${ratio <= THRESHOLD ? "OK" : "OVER"}`,
+  `Replay / Playwright (scenario time, median of rounds): ${ratio.toFixed(2)}x, threshold ${THRESHOLD}x: ${ratio <= THRESHOLD ? "OK" : "OVER"}`,
 );
 // A replay that asks Jev measures Jev, not replay: a page still loading must be waited for, not healed (issue #90).
 const calls = replay.reduce((n, s) => n + (s.jevCalls ?? 0), 0);
