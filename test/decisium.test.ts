@@ -732,14 +732,19 @@ test("runAssertion: an absence on a screen still loading its list waits for the 
 
 test("runAssertion: a load the last action started is waited for however long it takes (issue #81)", async () => {
   const { createServer } = await import("node:http");
-  const server = createServer((req, res) => {
+  let releaseResponse!: () => void;
+  const checkWaiting = new Promise<void>((resolve) => {
+    releaseResponse = resolve;
+  });
+  const server = createServer(async (req, res) => {
     if (req.url === "/") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       return res.end(`<main><h1>Campaigns</h1><button onclick="fetch('/api').then((r) => r.json()).then((names) => {
         document.querySelector('main').innerHTML = '<h1>Campaigns</h1><ul>' + names.map((n) => '<li>' + n + '</li>').join('') + '</ul>';
       })">Show campaigns</button></main>`);
     }
-    setTimeout(() => res.end(JSON.stringify(["Autumn Sale", "Spring Sale"])), 1200); // slower than actionTimeout
+    await checkWaiting;
+    res.end(JSON.stringify(["Autumn Sale", "Spring Sale"]));
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const app = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
@@ -758,11 +763,19 @@ test("runAssertion: a load the last action started is waited for however long it
   const b = await Browser.open(app);
   try {
     const button = (await b.observe()).elements.find((e) => e.name === "Show campaigns")!;
+    const requested = b.page.waitForRequest(`${app}api`);
     await b.execute({ verb: "CLICK", ref: button.ref });
-    await new Promise((r) => setTimeout(r, 600)); // older than actionTimeout by the time the check looks
+    await requested;
+    await new Promise((r) => setTimeout(r, 600)); // age the request past actionTimeout, without racing its completion
+    const waitForChange = b.waitForChange.bind(b);
+    b.waitForChange = (...args) => {
+      releaseResponse(); // the check must see the pending request before the server may answer
+      return waitForChange(...args);
+    };
     const r = await runAssertion(`"Spring Sale" should not appear in the campaign list`, b, main, () => {});
     assert.equal(r.outcome, "ASSERTION_FAILED", r.reason ?? "");
   } finally {
+    releaseResponse();
     if (before === undefined) delete process.env.DECISIUM_ACTION_TIMEOUT;
     else process.env.DECISIUM_ACTION_TIMEOUT = before;
     await b.close();
