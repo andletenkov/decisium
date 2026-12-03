@@ -143,6 +143,19 @@ test("cassette: generated values are recorded as templates and replayed with new
   assert.deepEqual(calls, ["turn"]);
 });
 
+test("cassette: a Turn's `last` is recorded and replayed with no Jev call (issue #184)", async () => {
+  const path = tmp();
+  const { live, calls } = scripted({ turn: { done: 0, target: sure("e2"), action: sure("click"), last: 0.93 } });
+  const rec = new Cassette(path, "m", "new");
+  const writer = rec.step("S: I click Save", live);
+  await writer.turn("I click Save", page, []);
+  writer.done(true);
+  rec.save();
+  const replay = new Cassette(path, "m", "none").step("S: I click Save", live);
+  assert.equal((await replay.turn("I click Save", page, [])).last, 0.93);
+  assert.deepEqual(calls, ["turn"]);
+});
+
 test("cassette: a recorded Step stores every answer as Resolutions and replays them with no Jev call", async () => {
   const p = tmp();
   const turn = { done: 0.1, target: pick({ e1: 0.9, e2: 0.1 }), action: pick({ type: 0.7, click: 0.3 }) };

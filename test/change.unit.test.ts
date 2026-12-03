@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { changes } from "../src/change.ts";
+import { changes, opened } from "../src/change.ts";
 import { parseSnapshot, withPage } from "../src/observation.ts";
 
 const table = (names: string[]) =>
@@ -194,4 +194,17 @@ test("changes: the cap keeps whole entries up to 300 characters", () => {
   assert.equal(out, `changed: ${[0, 1, 2, 3, 4, 5, 6, 7].map(entry).join("; ")}; …`);
   const exact = parseSnapshot(`- paragraph [ref=e]: ${"a".repeat(0)}x`);
   assert.equal(changes(exact, parseSnapshot(`- paragraph [ref=e]: y`)), `changed: paragraph value "x" -> "y"`);
+});
+
+test("opened: a browser dialog, a popup the page did not show, or a node newly expanded (issue #184)", () => {
+  const s = (t: string) => parseSnapshot(t);
+  const box = `- combobox "Size" [ref=e1]`;
+  assert.equal(opened(s(box), s(`${box}\n- listbox [ref=e2]:\n  - option "100" [ref=e3]`)), true);
+  assert.equal(opened(s(`- button "Biography" [ref=e1]`), s(`- button "Biography" [expanded] [ref=e1]`)), true);
+  assert.equal(opened(s(box), { ...s(box), dialog: { state: "open", type: "confirm", message: "Sure?" } }), true);
+  // Not opened: a closed dialog, a button that appeared, a popup already shown, an expanded node that stays so.
+  const dialog = `- dialog "Add a source" [ref=d1]:\n  - button "Upload files" [ref=e1]`;
+  assert.equal(opened(s(dialog), s(`- button "Browse files" [ref=e2]`)), false);
+  const menu = `- menu "Main" [ref=m1]:\n  - menuitem "Orders" [ref=e1]\n- button "Nav" [expanded] [ref=e9]`;
+  assert.equal(opened(s(menu), s(`${menu}\n- heading "Orders" [ref=h1]`)), false);
 });

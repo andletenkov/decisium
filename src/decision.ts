@@ -18,6 +18,11 @@ export interface TurnAnswer {
   target: Pick; // element ref, PAGE, or "none"
   /** How to use the target, an ACTIONS key or `press <key>` (task 0065); only the target's capabilities count. Absent: its first. */
   action?: Pick;
+  /**
+   * P(acting on the target as chosen is the last action the Step asks for), issue #184: once dispatched, nothing of the
+   * Step is left. Absent (answers recorded before it): unknown, the Step asks `done` again after acting.
+   */
+  last?: number;
 }
 
 /** The page itself as a target (task 0065): scrolling it, history, tabs, keys, waiting. */
@@ -28,6 +33,8 @@ export const PAGE = "page";
  * target's elements to still exist when `done` is at least this.
  */
 export const DONE_THRESHOLD = 0.8;
+/** The bar for a Turn's `last` (issue #184, scripts/bench-last.ts). */
+export const LAST_THRESHOLD = 0.8;
 /**
  * A Step's first Turn that finds nothing to act on: its target may not have arrived yet, so the Step waits for the page
  * to change and asks again, as Playwright waits for a locator (issue #154). Not recorded: only the answer it acts on is.

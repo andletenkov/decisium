@@ -104,8 +104,8 @@ const CELLS = new Set(["cell", "gridcell", "columnheader", "rowheader"]);
 const TYPEABLE = new Set(["textbox", "searchbox", "spinbutton", "slider"]); // slider: fill sets a range input (task 0045)
 /** Controls whose text is a value (what assertableText compares), not a label. */
 const VALUED = (role: string) => TYPEABLE.has(role) || role === "combobox";
-/** The `aria-haspopup` roles: a popup inside a control lists choices, it is not the control's value. */
-const POPUPS = new Set(["listbox", "menu", "tree", "grid", "dialog"]);
+/** The `aria-haspopup` roles (alertdialog is a dialog): a popup inside a control lists choices, not the control's value. */
+export const POPUPS = new Set(["listbox", "menu", "tree", "grid", "dialog", "alertdialog"]);
 
 const LINE = /^(\s*)- (\w+)(?: "((?:[^"\\]|\\.)*)")?((?: \[[^\]]+\])*)(?::\s*(.*))?$/;
 

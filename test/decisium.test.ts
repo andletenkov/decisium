@@ -952,7 +952,7 @@ test("Browser: a control redrawn while its point is read is read again, not take
 });
 
 /** A Decider whose Turns answer in order. */
-const turns = (...answers: { done: number; target: Pick }[]): Decider => ({
+const turns = (...answers: { done: number; target: Pick; last?: number }[]): Decider => ({
   ...oracle,
   turn: async () => answers.shift()!,
 });
@@ -1045,6 +1045,75 @@ test("runStep: nothing left to do after an action that changed the page is DONE,
     ).outcome,
     "DONE",
   );
+});
+
+test("runStep: a Turn Jev said is the Step's last ends it once dispatched, with no second decision (issue #184)", async () => {
+  // The "Add a source" dialog: the click closes it and "Browse files" appears; Jev, asked again, split 3 ways.
+  const did: string[] = [];
+  let popup = false;
+  let asked = 0;
+  const rt: Runtime = {
+    actionStep: (run) => run(),
+    observe: async () =>
+      parseSnapshot(
+        did.length
+          ? `- button "Browse files" [ref=e3]\n- button "Add source" [active] [ref=e2]${popup ? '\n- listbox [ref=e4]:\n  - option "a.txt" [ref=e5]' : ""}`
+          : `- dialog "Add a source" [ref=d1]:\n  - button "Upload files" [ref=e1]\n- button "Add source" [ref=e2]`,
+      ),
+    execute: async (a) => {
+      did.push(`${a.verb} ${a.ref}`);
+    },
+    waitForChange: async () => false,
+  };
+  const split = { choice: "none", probabilities: { none: 0.34, e2: 0.33, e3: 0.33 } };
+  const run = async (step: string, first: { last?: number; target?: Pick }) => {
+    did.length = asked = 0;
+    const answers = [
+      { done: 0, target: sure("e1"), ...first },
+      { done: 0.3, target: split },
+    ];
+    const d: Decider = { ...oracle, turn: async () => (asked++, answers.shift()!) };
+    return `${(await runStep(step, rt, d, () => {})).outcome} ${did.join(",")} asked ${asked}`;
+  };
+  const step = `I click the "Upload files" source type in the "Add a source" dialog`;
+  assert.equal(await run(step, { last: 0.95 }), "DONE CLICK e1 asked 1");
+  // Before the answer (a recording without it) or unsure: the page decides, as before.
+  assert.equal(await run(step, {}), "AMBIGUOUS CLICK e1 asked 2");
+  assert.equal(
+    await run(`I click "Upload files" and then upload "a.txt"`, { last: 0.3 }),
+    "AMBIGUOUS CLICK e1 asked 2",
+  );
+  // A popup the click opened was not on the page Jev answered from: it is asked again.
+  popup = true;
+  assert.equal(await run(step, { last: 0.95 }), "AMBIGUOUS CLICK e1 asked 2");
+  // A pinned target (a person confirmed the Step's one action) ends it, whatever the action opened.
+  assert.equal(await run(step, { target: { ...sure("e1"), confirmed: true } }), "DONE CLICK e1 asked 1");
+  popup = false;
+  // No visible change at all: the dispatch is enough, a later check verifies the effect.
+  const still: Runtime = { ...rt, observe: async () => parseSnapshot(`- button "Toggle theme" [ref=e1]`) };
+  const once: Decider = { ...oracle, turn: async () => (asked++, { done: 0, target: sure("e1"), last: 0.9 }) };
+  did.length = asked = 0;
+  assert.equal((await runStep("I click Toggle theme", still, once, () => {})).outcome, "DONE");
+  assert.deepEqual([did, asked], [["CLICK e1"], 1]);
+  // Typing: Save is not pressed.
+  const form: Runtime = {
+    ...rt,
+    observe: async () =>
+      parseSnapshot(`- textbox "Name" [ref=e1]${did.length ? ": Acme" : ""}\n- button "Save" [ref=e2]`),
+  };
+  const typing: Decider = {
+    ...oracle,
+    turn: async () => (asked++, { done: 0, action: sure("type"), target: sure(did.length ? "e2" : "e1"), last: 0.9 }),
+    value: async () => sure("Acme"),
+  };
+  did.length = asked = 0;
+  assert.equal((await runStep(`I type "Acme" into Name`, form, typing, () => {})).outcome, "DONE");
+  assert.deepEqual([did, asked], [["TYPE e1"], 1]);
+  // A failed dispatch is still ACTION_FAILED.
+  did.length = 0;
+  const failing: Runtime = { ...rt, execute: async () => Promise.reject(new Error("detached")) };
+  const d: Decider = { ...oracle, turn: async () => ({ done: 0, target: sure("e1"), last: 1 }) };
+  assert.equal((await runStep(step, failing, d, () => {})).outcome, "ACTION_FAILED");
 });
 
 for (const tooltip of [true, false])
