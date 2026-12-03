@@ -1,7 +1,7 @@
 // The Decision module (task 0053): the seam to the decision model (Decider), the answers its questions can have, the
 // confidence gates, and the tracing every answer gets. Jev (jev.ts) and the tests' scripted fakes are its adapters; cassette.ts replays answers across it.
 import { settings, type Settings } from "./options.ts";
-import type { Element, Observation } from "./observation.ts";
+import { ACTIONABLE, within, type Element, type Observation } from "./observation.ts";
 
 export interface Pick {
   choice: string;
@@ -80,6 +80,7 @@ export const ACTIONS = {
  * The page: scroll, wait, history; tabs while more than one is open; keys the Step names (`keys`, task 0039). Enter:
  * the focused text field's.
  */
+const GESTURES = ["hover", "double click", "right click", "drag"];
 export function capabilities(target: Element | typeof PAGE, obs: Observation, keys: string[] = []): string[] {
   if (target === PAGE)
     return [
@@ -100,14 +101,7 @@ export function capabilities(target: Element | typeof PAGE, obs: Observation, ke
       : target.verb === "SELECT"
         ? ["select"]
         : ["click", "upload"];
-  return [
-    ...own,
-    "hover",
-    "double click",
-    "right click",
-    "drag",
-    ...(/\[scrollable\]/.test(target.state) ? ["scroll down", "scroll up"] : []),
-  ];
+  return [...own, ...GESTURES, ...(/\[scrollable\]/.test(target.state) ? ["scroll down", "scroll up"] : [])];
 }
 
 /** Choice text of an action: ACTIONS, or a key the Step names. */
@@ -142,8 +136,30 @@ export function grouped(p: Pick, obs: Observation, action?: Pick, keys: string[]
     const into = id ? (first.get(id) ?? (first.set(id, k), k)) : k;
     probabilities[into] = (probabilities[into] ?? 0) + v;
   }
+  if (how && POINTER.has(how)) joinContent(probabilities, obs);
   const choice = Object.entries(probabilities).sort((a, b) => b[1] - a[1])[0]?.[0] ?? p.choice;
   return { ...p, choice, probabilities };
+}
+
+const POINTER = new Set(["click", ...GESTURES]);
+/**
+ * Content and the one candidate holding it are one target for a pointer action (issue #180): the pointer on the content
+ * is on its holder too, so acting on the content answers both readings; acting on the holder's centre may miss the
+ * content. Jev split "the step showing 'Agent: Alpha agent'" 0.45 node / 0.20 its text. The content (not a control
+ * role) keeps the sum, unless its holder is a control: then it is the control's label (button "Cart" 0.95, its text 0.01). A holder with more than one weighted candidate inside stays apart: which is meant is a real
+ * question. Innermost holders first, so a chain A > B > C ends in C.
+ */
+function joinContent(probabilities: Record<string, number>, obs: Observation) {
+  const weighted = (e: Element) => (probabilities[e.ref] ?? 0) > 0;
+  for (const outer of [...obs.elements].reverse()) {
+    if (!weighted(outer)) continue;
+    const inside = obs.elements.filter((e) => e !== outer && weighted(e) && within(e, outer));
+    if (inside.length !== 1 || ACTIONABLE.has(inside[0].role)) continue;
+    // A control is what the action invokes: its content is its label. Otherwise the pointer must land on the content.
+    const [keep, drop] = ACTIONABLE.has(outer.role) ? [outer, inside[0]] : [inside[0], outer];
+    probabilities[keep.ref] += probabilities[drop.ref];
+    delete probabilities[drop.ref];
+  }
 }
 
 /** What a check compares; whether it says "not" is NEGATED (a state names its own polarity: enabled, unchecked). */
