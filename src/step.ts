@@ -66,13 +66,15 @@ export function readStep(step: ParsedStep): StepReading {
   const list = isCheck && !!table && !header;
   const quotedText = quoted(text);
   const withDoc = docString === undefined ? quotedText : [...quotedText, docString];
+  const unquoted = text.replace(/["“][^"”]*["”]/g, "");
+  // A number inside quotes is part of that quoted value, already a candidate whole (a run ID in a name, issue #179).
   const numbers = [
-    ...text.matchAll(
+    ...unquoted.matchAll(
       /\b\d+(?:[.,]\d+)?(?:\s+(?!(?:and|or|then|to|into|in|on|at|from|for|of|the|a|an|with|by)\b)[a-z]+)?/gi,
     ),
   ].map((m) => m[0]);
   const { keys, unknown } = isCheck ? { keys: [], unknown: [] } : stepKeys(text);
-  const clear = !isCheck && /\b(clear|empty)\b/i.test(text.replace(/["“][^"”]*["”]/g, ""));
+  const clear = !isCheck && /\b(clear|empty)\b/i.test(unquoted);
   return {
     label: label(text, table, docString, header),
     rows: table && !isCheck ? tableSteps(text, table, header) : [text],
