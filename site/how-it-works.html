@@ -37,7 +37,10 @@ document.addEventListener("click", e => { const a = e.target.closest("a[href]");
 <div class="arrow">→</div>
 <div class="node code"><span class="actor code">Code</span>Does it in the browser</div>
 </div>
-<div class="loop">↻ Repeats until Jev says the Step is done</div><p>Here Jev picks the textbox &quot;What needs to be done?&quot; and &quot;type&quot;; code types &quot;Buy milk&quot;.</p>
+<div class="loop">↻ Repeats until the Step is done: Jev says the action it picks is the last, or nothing is left</div><p>Here Jev picks the textbox &quot;What needs to be done?&quot; and &quot;type&quot;; code types &quot;Buy milk&quot;.</p>
+<p>With each pick Jev also says whether it is the last action the Step asks for. If it is, the Step ends once code has
+done it, and the page is not judged again: a <code>Then</code> after it checks what the app did. An action that opens a dialog, a
+menu or a list goes on, since Jev could not see what it opened.</p>
 <h2 id="a-check-step">A check Step</h2>
 <p><code>Then &quot;Buy milk&quot; should appear in the todo list</code></p>
 <div class="flow">
