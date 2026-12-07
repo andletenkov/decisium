@@ -72,7 +72,7 @@
     "tsx": "^4.23.15"
   },
   "peerDependencies": {
-    "@openrouter/sdk": "1.5.142"
+    "@openrouter/sdk": "1.5.177"
   },
   "peerDependenciesMeta": {
     "@openrouter/sdk": {
@@ -80,8 +80,8 @@
     }
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
-    "@openrouter/sdk": "1.5.142",
+    "@biomejs/biome": "2.6.10",
+    "@openrouter/sdk": "1.5.177",
     "@stryker-mutator/core": "^10.1.1",
     "@types/node": "^26.6.5",
     "marked": "^18.1.1",
